@@ -51,6 +51,7 @@ set(PY_SOURCES
     src/generated/raymath.cpp
     src/generated/rlgl.cpp
     src/generated/raygui.cpp
+    src/generated/rcamera.cpp
     src/manual/raylib.cpp
     src/manual/raygui.cpp
     src/raygui_impl.c

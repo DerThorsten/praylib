@@ -1012,5 +1012,22 @@ API = {
             "GuiLoadStyleFromMemory": "TODO",
             "GuiTabBarEx": "TODO"
         }
+    },
+    "rcamera": {
+        "functions": [
+            "camera_move_forward",
+            "camera_move_right",
+            "camera_move_to_target",
+            "camera_move_up",
+            "camera_pitch",
+            "camera_roll",
+            "camera_yaw",
+            "get_camera_forward",
+            "get_camera_projection_matrix",
+            "get_camera_right",
+            "get_camera_up",
+            "get_camera_view_matrix"
+        ],
+        "skipped": {}
     }
 }

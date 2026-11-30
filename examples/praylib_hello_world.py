@@ -3,7 +3,7 @@ from pathlib import Path
 import itertools
 
 this_dir = Path(__file__).parent
-shader_dir = this_dir / "shader"
+shader_dir = this_dir / "resources" / "shaders"
 
 win_size = (800, 800)
 screen_width = win_size[0]
@@ -15,7 +15,7 @@ texture = pray.load_texture_from_image(img_blank)
 pray.unload_image(img_blank)
 
 # load texture "emscripten_forge.png"
-logo = pray.load_image(str(this_dir/"emscripten_forge.png"))
+logo = pray.load_image(str(this_dir / "resources" / "emscripten_forge.png"))
 logo_texture = pray.load_texture_from_image(logo)
 pray.unload_image(logo)
 

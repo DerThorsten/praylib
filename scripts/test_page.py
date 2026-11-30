@@ -74,9 +74,12 @@ def main():
     parser.add_argument("page", type=Path, help="the page directory")
     parser.add_argument("--screenshots", type=Path, help="directory for a screenshot per entry")
     parser.add_argument("--timeout", type=float, default=120.0, help="seconds per entry")
+    parser.add_argument("--only", nargs="*", help="test only these entries (file names)")
     args = parser.parse_args()
 
     entries = json.loads((args.page / "config.json").read_text())["entries"]
+    if args.only:
+        entries = [e for e in entries if e in args.only or e.removesuffix(".py") in args.only]
     base = serve(args.page)
     failed = False
     with sync_playwright() as p:

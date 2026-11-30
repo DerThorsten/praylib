@@ -74,6 +74,17 @@ def test_methods_and_operators():
     assert m.transpose().transpose() == m
 
 
+def test_rlgl_defines_and_rcamera():
+    from praylib import rlgl
+
+    assert (rlgl.RL_LINES, rlgl.RL_TRIANGLES, rlgl.RL_QUADS) == (1, 4, 7)
+    assert rlgl.RL_SRC_ALPHA == 0x0302
+    camera = pr.Camera3D(position=(0, 0, 10), target=(0, 0, 0), up=(0, 1, 0), fovy=45)
+    assert pr.get_camera_forward(camera) == pr.Vector3(0, 0, -1)
+    pr.camera_yaw(camera, 0.5, False)  # Camera *: changed in place
+    assert pr.get_camera_forward(camera) != pr.Vector3(0, 0, -1)
+
+
 def test_gui_is_there():
     assert gui.STATE_NORMAL == 0
     assert callable(gui.button) and callable(gui.check_box) and callable(gui.text_box)

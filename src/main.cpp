@@ -5,6 +5,7 @@ namespace nb = nanobind;
 // generated (scripts/generate_bindings.py) and hand-written (src/manual) bindings
 void bind_raylib_generated(nb::module_& m);
 void bind_raylib_manual(nb::module_& m);
+void bind_rcamera_generated(nb::module_& m);
 void bind_raymath_generated(nb::module_& m);
 void bind_rlgl_generated(nb::module_& m);
 void bind_raygui_generated(nb::module_& m);
@@ -18,6 +19,7 @@ NB_MODULE(_praylib, m)
     auto raylib = m.def_submodule("raylib", "raylib");
     bind_raylib_generated(raylib);
     bind_raylib_manual(raylib);
+    bind_rcamera_generated(raylib);  // camera_yaw, ... (rcamera.h): part of raylib's API
     auto raymath = m.def_submodule("raymath", "raymath: vector / matrix / quaternion math");
     bind_raymath_generated(raymath);
     auto rlgl = m.def_submodule("rlgl", "rlgl: the OpenGL abstraction layer of raylib");

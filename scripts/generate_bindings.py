@@ -44,6 +44,7 @@ MODULES = {
     "raymath": ("raymath.h", ""),
     "rlgl": ("rlgl.h", "rl"),
     "raygui": ("raygui.h", "Gui"),
+    "rcamera": ("rcamera.h", ""),  # (bound into the raylib module, as in C)
 }
 # structs bound per module (the others are bound by an earlier module or not at all)
 OWN_STRUCTS = {
@@ -51,7 +52,10 @@ OWN_STRUCTS = {
     "raymath": [],
     "rlgl": [],
     "raygui": ["GuiStyleProp"],  # (GuiTextStyle: only in the implementation part)
+    "rcamera": [],
 }
+# rcamera.h repeats raylib's enums for its standalone mode
+NO_ENUMS = {"rcamera"}
 
 # bound by hand in src/manual/<module>.cpp
 MANUAL = {
@@ -66,6 +70,7 @@ MANUAL = {
     "rlgl": set(),
     "raymath": set(),
     "raygui": {"GuiTextBox", "GuiListViewEx", "GuiValueBoxFloat", "GuiTextInputBox"},
+    "rcamera": set(),
 }
 
 PYTHON_HAS_IT = "python has it (str / bytes / pathlib / os)"
@@ -122,6 +127,7 @@ SKIP = {
         "GuiLoadIcons": "TODO", "GuiGetIcons": "TODO", "GuiLoadStyleFromMemory": "TODO",
         "GuiLoadIconsFromMemory": "TODO", "GuiTabBarEx": "TODO",
     },
+    "rcamera": {},
 }
 # rlgl: low level GPU buffer / pointer functions
 RLGL_SKIP_TYPES = {"const void *", "void *", "rlRenderBatch *", "rlRenderBatch", "unsigned char *"}
@@ -236,7 +242,11 @@ class Generator:
             if kind == "COLOR" and "{" in str(value):
                 components = re.findall(r"\d+", str(value)[str(value).index("{"):])
                 self.colors.append(f"{name} = Color({', '.join(components)})")
-            elif kind in ("INT", "FLOAT", "FLOAT_MATH", "STRING") and not name.startswith("RL_DEFAULT"):
+            elif kind in ("INT", "FLOAT", "DOUBLE") and isinstance(value, (int, float)):
+                # the value itself (the macro may refer to another header's macros)
+                literal = repr(value) if isinstance(value, int) else repr(float(value))
+                self.emit(f'    m.attr("{name}") = nb::cast({literal});')
+            elif kind in ("FLOAT_MATH", "STRING"):
                 self.emit(f'    m.attr("{name}") = nb::cast({name});')
             elif kind == "UNKNOWN" and value in enum_values:
                 self.emit(f'    m.attr("{name}") = m.attr("{value}");')
@@ -345,9 +355,9 @@ class Generator:
         manual, skip = MANUAL[self.module], SKIP[self.module]
         own = OWN_STRUCTS[self.module]
         self.bind_structs(own)
-        self.bind_enums()
-        if self.module in ("raylib", "raygui"):
-            self.bind_defines()
+        if self.module not in NO_ENUMS:
+            self.bind_enums()
+        self.bind_defines()
         for f in self.data["functions"]:
             if f["name"] in manual:
                 self.bound.append(py_name(f["name"], prefix))

@@ -5,20 +5,69 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>__TITLE__</title>
   <style>
-    body { margin: 0; background: #181818; color: #ddd; font-family: system-ui, sans-serif;
-           display: flex; flex-direction: column; align-items: center; }
-    nav { display: flex; flex-wrap: wrap; gap: 16px; padding: 10px; }
-    nav a { color: #8cf; }
-    nav a.current { color: #fff; font-weight: bold; text-decoration: none; }
+    :root { --bg: #181818; --panel: #1f2125; --line: #33363c; --text: #ddd; --dim: #8b9099; --link: #8cf; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; font-size: 14px;
+           display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+    header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+    header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+    header .spacer { flex: 1; }
+    button { background: #2c3036; color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+             padding: 4px 10px; font: inherit; cursor: pointer; }
+    button:hover:not(:disabled) { background: #383d45; }
+    button.active { background: #3b5578; border-color: #4f6f9a; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    main { display: flex; min-height: 0; min-width: 0; overflow: hidden; }
+    #gallery { width: 230px; flex: none; overflow-y: auto; padding: 8px 12px; border-right: 1px solid var(--line); background: var(--panel); }
+    #gallery h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--dim); margin: 14px 0 4px; }
+    #gallery a { display: block; color: var(--link); text-decoration: none; padding: 2px 0; }
+    #gallery a:hover { text-decoration: underline; }
+    #gallery a.current { color: #fff; font-weight: 600; }
+    #stage { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 12px; }
     canvas { display: block; outline: none; }
-    #status { padding: 10px; min-height: 1.2em; }
+    #status { padding: 10px; min-height: 1.2em; color: var(--dim); }
     #status.error { color: #f66; white-space: pre-wrap; font-family: monospace; }
+    #code { width: 45%; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); }
+    #code[hidden] { display: none; }
+    #code .bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+    #code-file { flex: 1; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #code-editor { flex: 1; min-height: 0; }
+    .code-fallback { width: 100%; height: 100%; resize: none; border: 0; padding: 8px; background: #1b1d21; color: var(--text);
+                     font: 13px/1.4 ui-monospace, monospace; tab-size: 4; }
+    #code-error { margin: 0; max-height: 35%; overflow: auto; padding: 8px; color: #f88; background: #2a1618;
+                  font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; border-top: 1px solid var(--line); }
+    @media (max-width: 800px) {
+      body { overflow: auto; }
+      main { flex-direction: column; overflow: visible; }
+      #gallery { width: auto; max-height: 30vh; border-right: 0; border-bottom: 1px solid var(--line); }
+      #code { width: auto; height: 60vh; border-left: 0; }
+    }
   </style>
 </head>
 <body>
-  <nav id="entries" hidden></nav>
-  <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
-  <div id="status">loading…</div>
+  <header>
+    <h1>__TITLE__</h1>
+    <span class="spacer"></span>
+    <button id="code-toggle" title="Edit the example's code">Code</button>
+  </header>
+  <main>
+    <nav id="gallery" hidden></nav>
+    <div id="stage">
+      <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+      <div id="status">loading…</div>
+    </div>
+    <section id="code" hidden>
+      <div class="bar">
+        <span id="code-file"></span>
+        <button id="code-run" title="Run the edited code (Ctrl/Cmd+Enter)" disabled>Run</button>
+        <button id="code-revert" title="Back to the original code" disabled>Revert</button>
+        <button id="code-close" title="Close the code pane">✕</button>
+      </div>
+      <div id="code-editor"></div>
+      <pre id="code-error" hidden></pre>
+    </section>
+  </main>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

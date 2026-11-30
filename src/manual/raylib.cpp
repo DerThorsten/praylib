@@ -50,22 +50,28 @@ namespace
         return nb::bytes(nb::module_::import_("builtins").attr("memoryview")(data).attr("tobytes")());
     }
 
-    // a uniform value as the C type of `uniform_type`: a number or a sequence
+    // a uniform value as the C type of `uniform_type`: a number, or a (nested)
+    // iterable of numbers (tuple, list, Vector2/3/4, numpy array), flattened
+    template <class T>
+    void flatten(nb::handle value, std::vector<T>& values)
+    {
+        if (nb::isinstance<nb::float_>(value) || nb::isinstance<nb::int_>(value) || nb::isinstance<nb::bool_>(value)
+            || !nb::hasattr(value, "__iter__"))
+        {
+            values.push_back(nb::cast<T>(value));  // (also numpy scalars)
+            return;
+        }
+        for (nb::handle item : value)
+        {
+            flatten(item, values);
+        }
+    }
+
     template <class T>
     std::vector<T> uniform_values(nb::handle value)
     {
         std::vector<T> values;
-        if (nb::isinstance<nb::float_>(value) || nb::isinstance<nb::int_>(value))
-        {
-            values.push_back(nb::cast<T>(value));
-            return values;
-        }
-        // nested sequences / arrays (set_shader_value_v): flattened
-        nb::object flat = nb::module_::import_("numpy").attr("ravel")(value);
-        for (nb::handle item : flat)
-        {
-            values.push_back(nb::cast<T>(item));
-        }
+        flatten(value, values);
         return values;
     }
 
@@ -78,9 +84,7 @@ namespace
             case SHADER_UNIFORM_VEC3:
             case SHADER_UNIFORM_VEC4:
             {
-                auto values = nb::isinstance<Vector2>(value) || nb::isinstance<Vector3>(value) || nb::isinstance<Vector4>(value)
-                                  ? uniform_values<float>(nb::module_::import_("builtins").attr("tuple")(value))
-                                  : uniform_values<float>(value);
+                auto values = uniform_values<float>(value);
                 SetShaderValueV(shader, loc, values.data(), type, count < 0 ? 1 : count);
                 return;
             }

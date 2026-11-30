@@ -60,18 +60,18 @@ description = "Run the tests (in-place build)"
 cmd = "python -m pytest tests"
 depends-on = ["build"]
 
-[tasks.demo]
-description = "Run a demo natively: demo [hello_world|mouse_trail]"
+[tasks.example]
+description = "Run an example natively: example <name>, e.g. example shapes_digital_clock"
 cmd = "python {{ name }}.py"
-cwd = "demos"
-args = [{ arg = "name", default = "hello_world" }]
+cwd = "examples"
+args = [{ arg = "name", default = "praylib_hello_world" }]
 env = { PYTHONPATH = "../src/module" }
 depends-on = ["build"]
 
 # deploy.py runs without praylib built (standard library only)
 [tasks.pages]
-description = "The demos page (build/pages), praylib from emscripten_forge/output (pixi run emscripten)"
-cmd = "python src/module/praylib/deploy.py demos --out build/pages --main hello_world.py --praylib emscripten_forge/output --cache build/cache --title 'praylib demos'"
+description = "The examples page (build/pages), praylib from emscripten_forge/output (pixi run emscripten)"
+cmd = "python src/module/praylib/deploy.py examples --out build/pages --main praylib_hello_world.py --praylib emscripten_forge/output --cache build/cache --title 'praylib examples'"
 
 [tasks.serve]
 description = "Serve build/pages on http://localhost:8000"
