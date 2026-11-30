@@ -12,7 +12,7 @@ Everything runs through [pixi](https://pixi.sh) tasks (`pixi task list`):
 | `pixi run wasm` | the WebAssembly build in `build/wasm32`, incremental |
 | `pixi run pages [praylib]` | the examples page in `build/pages` |
 | `pixi run web-dev [port]` | `wasm`, `pages` and a server |
-| `pixi run -e web-test web-test` | every example of `build/pages` in headless Chromium |
+| `pixi run -e web-test web-test` | one example of `build/pages` in headless Chromium (CI); all of them: `pixi run -e web-test python scripts/test_page.py build/pages` |
 | `pixi run emscripten wasm32` | the emscripten-forge conda package, with its tests |
 | `pixi run docs [out]` | these docs (`build/docs`) |
 
