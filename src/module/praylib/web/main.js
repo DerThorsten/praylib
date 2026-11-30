@@ -153,6 +153,7 @@ async function main() {
   function start(entry, push = true) {
     document.body.classList.remove("gallery-open");
     $("gallery-toggle").classList.remove("active");
+    if (document.pointerLockElement) document.exitPointerLock(); // (the mouse of the last one)
     if (push && entry !== current) history.pushState(null, "", `?main=${encodeURIComponent(entry)}`);
     current = entry;
     markCurrent(entry);
@@ -227,8 +228,21 @@ async function main() {
   window.addEventListener("popstate", () => start(entryOf(), false));
 }
 
-// disable_cursor(): browsers grant the pointer lock only after a user gesture (raylib
-// asks again on the next input event) and reject the request otherwise: not an error
+// disable_cursor(): raylib asks for the pointer lock on every input event until it has
+// it. Only an event on the canvas itself may grant it: a click on the gallery (the
+// next example) must not lock the mouse
+let inputTarget = null;
+for (const type of ["mousedown", "pointerdown", "touchstart", "keydown"]) {
+  window.addEventListener(type, (e) => { inputTarget = e.target; }, true);
+}
+const requestPointerLock = HTMLCanvasElement.prototype.requestPointerLock;
+HTMLCanvasElement.prototype.requestPointerLock = function (...args) {
+  if (inputTarget !== this) return Promise.resolve();
+  return requestPointerLock.apply(this, args);
+};
+
+// browsers grant the pointer lock only after a user gesture (raylib asks again on the
+// next input event) and reject the request otherwise: not an error
 window.addEventListener("unhandledrejection", (e) => {
   if (/pointer ?lock/i.test(String(e.reason?.message ?? e.reason))) {
     e.preventDefault();

@@ -111,7 +111,19 @@ function makeEditable(pre, onRun, onEdit) {
   });
 }
 
-// disable_cursor(): browsers grant the pointer lock only after a click: not an error
+// disable_cursor(): raylib asks for the pointer lock on every input event; only an
+// event on the snippet's canvas may grant it (not a click on a link or a Run button)
+let inputTarget = null;
+for (const type of ["mousedown", "pointerdown", "touchstart", "keydown"]) {
+  window.addEventListener(type, (e) => { inputTarget = e.target; }, true);
+}
+const requestPointerLock = HTMLCanvasElement.prototype.requestPointerLock;
+HTMLCanvasElement.prototype.requestPointerLock = function (...args) {
+  if (inputTarget !== this) return Promise.resolve();
+  return requestPointerLock.apply(this, args);
+};
+
+// browsers grant the pointer lock only after a click: not an error
 window.addEventListener("unhandledrejection", (e) => {
   if (/pointer ?lock/i.test(String(e.reason?.message ?? e.reason))) e.preventDefault();
 });
