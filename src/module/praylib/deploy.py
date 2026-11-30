@@ -31,7 +31,9 @@ from pathlib import Path
 PYJS_VERSION = "6.2.0"
 PYTHON_VERSION = "3.14"
 PYJS_TARBALL = f"https://registry.npmjs.org/@derthorsten/pyjs/-/pyjs-{PYJS_VERSION}.tgz"
-CHANNEL = "https://repo.prefix.dev/emscripten-forge/6x/emscripten-wasm32"
+# the architecture of the page (--arch): pyjs' runtime and the channel's subdir
+ARCH = "wasm32"
+CHANNEL = f"https://repo.prefix.dev/emscripten-forge/6x/emscripten-{ARCH}"
 PAGE = Path(__file__).resolve().parent / "web"
 
 
@@ -142,15 +144,17 @@ def _hashed(out, name, path):
 
 
 def copy_pyjs(out, cache):
-    """pyjs' dist/ and wasm32 assets into the page, returns the entry module's url"""
+    """pyjs' dist/ and the assets of ARCH into the page, returns the entry module's url"""
+    other = "wasm64" if ARCH == "wasm32" else "wasm32"
     target = out / f"pyjs-{PYJS_VERSION}"
     with tarfile.open(_cached(PYJS_TARBALL, cache), "r:gz") as tar:
         for member in tar.getmembers():
             name = member.name.removeprefix("package/")
-            if member.isfile() and name.startswith(("dist/", "assets/")) and "wasm64" not in name:
+            if member.isfile() and name.startswith(("dist/", f"assets/{ARCH}/")) and other not in name:
                 (target / name).parent.mkdir(parents=True, exist_ok=True)
                 (target / name).write_bytes(tar.extractfile(member).read())
-    return f"./pyjs-{PYJS_VERSION}/dist/index.js"
+    # (index.js: the wasm32 runtime, wasm64.js: the wasm64 one)
+    return f"./pyjs-{PYJS_VERSION}/dist/{'index' if ARCH == 'wasm32' else ARCH}.js"
 
 
 def copy_page(out, title):
@@ -166,8 +170,10 @@ def copy_page(out, title):
     (out / "index.html").write_text(index)
 
 
-def build(code, out, main=None, praylib=None, packages=(), title="praylib", cache=None):
+def build(code, out, main=None, praylib=None, packages=(), title="praylib", cache=None, arch="wasm32"):
     """write the page for the code directory `code` into `out` (recreated)"""
+    global ARCH, CHANNEL
+    ARCH, CHANNEL = arch, f"https://repo.prefix.dev/emscripten-forge/6x/emscripten-{arch}"
     code, out = Path(code).resolve(), Path(out).resolve()
     cache = Path(cache) if cache else Path.home() / ".cache" / "praylib-deploy"
     entries = sorted(p.name for p in code.glob("*.py"))
@@ -197,7 +203,7 @@ def build(code, out, main=None, praylib=None, packages=(), title="praylib", cach
 
         with _tar_gz(out / "praylib.tar.gz") as tar:
             tar.add(Path(__file__).parent, arcname=".", filter=sources)
-            tar.add(extensions[0], arcname="./_praylib.cpython-314-wasm32-emscripten.so", filter=_normalized)
+            tar.add(extensions[0], arcname=f"./_praylib.cpython-314-{ARCH}-emscripten.so", filter=_normalized)
         archives.append(_hashed(out, "praylib", f"/lib/python{PYTHON_VERSION}/site-packages/praylib"))
         urls = dependencies(["numpy", *packages], channel)
         name = f"{extensions[0]} (local build)"
@@ -258,8 +264,10 @@ def main():
                         help="more emscripten-forge packages, e.g. scipy (pinned with their dependencies at build time)")
     parser.add_argument("--title", default="praylib", help="the page title")
     parser.add_argument("--cache", type=Path, help="download cache (default: ~/.cache/praylib-deploy)")
+    parser.add_argument("--arch", choices=["wasm32", "wasm64"], default="wasm32",
+                        help="the WebAssembly architecture (wasm64: memory64, newer browsers)")
     args = parser.parse_args()
-    build(args.code, args.out, args.main, args.praylib, args.packages, args.title, args.cache)
+    build(args.code, args.out, args.main, args.praylib, args.packages, args.title, args.cache, args.arch)
 
 
 if __name__ == "__main__":
