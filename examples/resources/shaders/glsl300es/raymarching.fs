@@ -1,11 +1,12 @@
-#version 100
-
-
-precision mediump float;
+#version 300 es
+precision highp float;
 
 // Input vertex attributes (from vertex shader)
-varying vec2 fragTexCoord;
-varying vec4 fragColor;
+in vec2 fragTexCoord;
+in vec4 fragColor;
+
+// Output fragment color
+out vec4 finalColor;
 
 uniform vec3 viewEye;
 uniform vec3 viewCenter;
@@ -37,7 +38,7 @@ uniform vec2 resolution;
 //
 // More info here: http://www.iquilezles.org/www/articles/distfunctions/distfunctions.htm
 
-#define AA 1   // make this 1 if your machine is too slow
+#define AA 1   // make this 1 is your machine is too slow
 
 //------------------------------------------------------------------
 
@@ -320,9 +321,7 @@ float calcAO(in vec3 pos, in vec3 nor)
 float checkersGradBox(in vec2 p)
 {
     // filter kernel
-    // praylib: fwidth() needs GL_OES_standard_derivatives, which a WebGL 2 context does not
-    // offer to #version 100 shaders: a constant filter width instead
-    vec2 w = vec2(0.02);
+    vec2 w = fwidth(p) + 0.001;
     // analytical integral (box filter)
     vec2 i = 2.0*(abs(fract((p-0.5*w)*0.5)-0.5)-abs(fract((p+0.5*w)*0.5)-0.5))/w;
     // xor pattern
@@ -428,5 +427,5 @@ void main()
     tot /= float(AA*AA);
 #endif
 
-    gl_FragColor = vec4(tot, 1.0);
+    finalColor = vec4(tot, 1.0);
 }
