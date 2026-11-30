@@ -30,8 +30,7 @@ WHITE      = Color(255, 255, 255, 255 )
 BLACK      = Color(0, 0, 0, 255 )       
 BLANK      = Color(0, 0, 0, 0 )         
 MAGENTA    = Color(255, 0, 255, 255 )   
-RAYWHITE   = Color(245, 245, 245, 255 ) 
-LIGHTGRAY  = Color(200, 200, 200, 255)  
+RAYWHITE   = Color(245, 245, 245, 255 )
 
 
 # make all values from the enum  available
@@ -43,6 +42,7 @@ _enums = [
     KeyboardKey,
     MouseButton,
     MouseCursor,
+    GamepadButton,
     GamepadAxis,
     MaterialMapIndex,
     ShaderLocationIndex,

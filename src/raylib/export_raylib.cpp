@@ -1,5 +1,4 @@
 #include <nanobind/nanobind.h>
-#include <iostream>
 
 namespace py = nanobind;
 

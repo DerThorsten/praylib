@@ -1,75 +1,48 @@
-# this dir
-THIS_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
-REPO_ROOT=$THIS_DIR/..
-REPO_ROOT=$(readlink -f "$REPO_ROOT")
+#!/bin/bash
+# Build the emscripten-forge package of the local checkout:
+#   scripts/build_emscripten_forge_pkg.sh [wasm32|wasm64] [rattler-build args]
+set -e
 
+THIS_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
+REPO_ROOT=$(cd "$THIS_DIR/.." && pwd)
+ARCH=${1:-wasm32}
+shift || true
 
 EMSCRIPTEN_FORGE_DIR=$REPO_ROOT/emscripten_forge
 RECIPE_DIR="$EMSCRIPTEN_FORGE_DIR/recipe"
-RECIPE_YAML_TEMPLATE="$RECIPE_DIR/recipe.yaml.template"
-RECIPE_YAML="$RECIPE_DIR/recipe.yaml"
 OUTPUT_DIR="$EMSCRIPTEN_FORGE_DIR/output"
 
+# only the relevant parts of the repo are the source of the package
+RECIPE_SRC_DIR="$EMSCRIPTEN_FORGE_DIR/recipe_src"
+rm -rf "$RECIPE_SRC_DIR"
+mkdir -p "$RECIPE_SRC_DIR"
+cp -r "$REPO_ROOT/src"            "$RECIPE_SRC_DIR/src"
+cp    "$REPO_ROOT/CMakeLists.txt" "$RECIPE_SRC_DIR/"
+cp    "$REPO_ROOT/LICENSE"        "$RECIPE_SRC_DIR/"
+cp    "$REPO_ROOT/pyproject.toml" "$RECIPE_SRC_DIR/"
+# no native in-place builds in the package
+find "$RECIPE_SRC_DIR" -name "*.so" -delete
 
-# we create a seperate src dir where we copy
-# the relevant files
-RECIPE_SRC="$EMSCRIPTEN_FORGE_DIR/recipe_src/"
-rm -rf "$RECIPE_SRC"
-mkdir -p "$RECIPE_SRC"
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "$REPO_ROOT/pyproject.toml" | head -n 1)
+echo "praylib version: $VERSION"
 
+sed -e "s|PATH_PLACEHOLDER_TO_BE_REPLACED|$RECIPE_SRC_DIR|g" \
+    -e "s|VERSION_PLACEHOLDER_TO_BE_REPLACED|$VERSION|g" \
+    "$RECIPE_DIR/recipe.yaml.template" > "$RECIPE_DIR/recipe.yaml"
 
-# copy
-# * pyproject.toml
-cp "$REPO_ROOT/pyproject.toml" "$RECIPE_SRC/pyproject.toml"
-
-# src
-cp -r "$REPO_ROOT/src" "$RECIPE_SRC/src"
-
-# CMakeLists.txt
-cp "$REPO_ROOT/CMakeLists.txt" "$RECIPE_SRC/CMakeLists.txt"
-
-# LICENSE
-cp "$REPO_ROOT/LICENSE" "$RECIPE_SRC/LICENSE"
-
-# remove any *.so from RECIPE_SRC
-find "$RECIPE_SRC" -name "*.so" -exec rm -f {} +
-
-
-
-# replace PATH_PLACEHOLDER_TO_BE_REPLACED in the recipe.yaml.template with the actual path
-# (ie the value of REPO_ROOT)
-sed "s|PATH_PLACEHOLDER_TO_BE_REPLACED|$RECIPE_SRC|g" "$RECIPE_YAML_TEMPLATE" > "$RECIPE_YAML"
-
-
-VARIANT_URL="https://raw.githubusercontent.com/emscripten-forge/recipes/refs/heads/main/variant.yaml"
-VARIANT_FILE="$EMSCRIPTEN_FORGE_DIR/variant.yaml"
-
-# IF VARIANT_FILE does not exist, download it
+# pinnings from the emscripten-6x branch of the recipes repo
+VARIANT_FILE="$EMSCRIPTEN_FORGE_DIR/variant-6x.yaml"
 if [ ! -f "$VARIANT_FILE" ]; then
-    echo "Downloading variant file from $VARIANT_URL"
-    curl -o "$VARIANT_FILE" "$VARIANT_URL"
-else
-    echo "Variant file already exists at $VARIANT_FILE"
+    curl -o "$VARIANT_FILE" "https://raw.githubusercontent.com/emscripten-forge/recipes/refs/heads/emscripten-6x/variant.yaml"
 fi
-
-
-# get extra args
-EXTRA_ARGS=()
-if [ $# -gt 0 ]; then
-    echo "Using extra args: $@"
-    EXTRA_ARGS=("$@")
-else
-    echo "No extra args provided"
-fi
-
 
 rattler-build build \
     --package-format tar-bz2 \
-    -c https://repo.prefix.dev/emscripten-forge-dev \
+    -c https://repo.prefix.dev/emscripten-forge/6x \
     -c microsoft \
     -c conda-forge \
-    --target-platform emscripten-wasm32 \
+    --target-platform "emscripten-$ARCH" \
     -m "$VARIANT_FILE" \
     --recipe "$RECIPE_DIR" \
     --output-dir "$OUTPUT_DIR" \
-    ${EXTRA_ARGS[@]} \
+    "$@"

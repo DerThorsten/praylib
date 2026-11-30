@@ -1,4 +1,3 @@
-#include <iostream>
 #include <nanobind/nanobind.h>
 extern "C" {
 #include <raylib.h>
@@ -83,13 +82,15 @@ void export_rtexture(nb::module_& m)
     m.def("image_draw_rectangle", &ImageDrawRectangle, "Draw rectangle within an image", nb::arg("image"), nb::arg("posX"), nb::arg("posY"), nb::arg("width"), nb::arg("height"), nb::arg("color"));
     m.def("image_draw_rectangle_v", &ImageDrawRectangleV, "Draw rectangle within an image (Vector version)", nb::arg("image"), nb::arg("position"), nb::arg("size"), nb::arg("color"));
     m.def("image_draw_rectangle_rec", &ImageDrawRectangleRec, "Draw rectangle within an image", nb::arg("image"), nb::arg("rec"), nb::arg("color"));
-    m.def("image_draw_rectangle_lines", &ImageDrawRectangleLines, "Draw rectangle outline within an image", nb::arg("image"), nb::arg("rec"), nb::arg("thick"), nb::arg("color"));
+    m.def("image_draw_rectangle_lines", &ImageDrawRectangleLines, "Draw rectangle lines within an image", nb::arg("image"), nb::arg("pos_x"), nb::arg("pos_y"), nb::arg("width"), nb::arg("height"), nb::arg("color"));
+    m.def("image_draw_rectangle_lines_ex", &ImageDrawRectangleLinesEx, "Draw rectangle lines within an image with line thickness", nb::arg("image"), nb::arg("rec"), nb::arg("thick"), nb::arg("color"));
     m.def("image_draw_triangle", &ImageDrawTriangle, "Draw triangle within an image", nb::arg("image"), nb::arg("v1"), nb::arg("v2"), nb::arg("v3"), nb::arg("color"));
-    m.def("image_draw_triangle_ex", &ImageDrawTriangleEx, "Draw triangle with interpolated colors within an image", nb::arg("image"), nb::arg("v1"), nb::arg("v2"), nb::arg("v3"), nb::arg("c1"), nb::arg("c2"), nb::arg("c3"));
+    m.def("image_draw_triangle_gradient", &ImageDrawTriangleGradient,"Draw triangle with interpolated colors within an image", nb::arg("image"), nb::arg("v1"), nb::arg("v2"), nb::arg("v3"), nb::arg("c1"), nb::arg("c2"), nb::arg("c3"));
     m.def("image_draw_triangle_lines", &ImageDrawTriangleLines, "Draw triangle outline within an image", nb::arg("image"), nb::arg("v1"), nb::arg("v2"), nb::arg("v3"), nb::arg("color"));
     m.def("image_draw_triangle_fan", &ImageDrawTriangleFan, "Draw a triangle fan defined by points within an image", nb::arg("image"), nb::arg("points"), nb::arg("pointCount"), nb::arg("color"));
     m.def("image_draw_triangle_strip", &ImageDrawTriangleStrip, "Draw a triangle strip defined by points within an image", nb::arg("image"), nb::arg("points"), nb::arg("pointCount"), nb::arg("color"));
-    m.def("image_draw", &ImageDraw, "Draw a source image within a destination image (tint applied to source)", nb::arg("image"), nb::arg("src"), nb::arg("srcRec"), nb::arg("dstRec"), nb::arg("tint"));
+    m.def("image_draw_image", &ImageDrawImage, "Draw an image within an image", nb::arg("image"), nb::arg("src"), nb::arg("pos_x"), nb::arg("pos_y"), nb::arg("tint"));
+    m.def("image_draw_image_pro", &ImageDrawImagePro, "Draw a part of an image into a destination rectangle within an image", nb::arg("image"), nb::arg("src"), nb::arg("src_rec"), nb::arg("dst_rec"), nb::arg("origin"), nb::arg("rotation"), nb::arg("tint"));
     m.def("image_draw_text", &ImageDrawText, "Draw text (using default font) within an image (destination)", nb::arg("image"), nb::arg("text"), nb::arg("posX"), nb::arg("posY"), nb::arg("fontSize"), nb::arg("color"));
     m.def("image_draw_text_ex", &ImageDrawTextEx, "Draw text (custom sprite font) within an image (destination)", nb::arg("image"), nb::arg("font"), nb::arg("text"), nb::arg("position"), nb::arg("fontSize"), nb::arg("spacing"), nb::arg("tint"));
 

@@ -1,4 +1,5 @@
-#include <iostream>
+#include <stdexcept>
+#include <string>
 
 #include <nanobind/nanobind.h>
 
@@ -56,11 +57,6 @@ void export_structs(nb::module_& m)
 
     auto vec4 = nb::class_<Vector4>(m, "Vector4");
     vec4.def(nb::init<float, float, float, float>())
-        // from tuple
-        .def("__init__", [](Vector4* t, nb::tuple tup) {
-            if (tup.size() != 4) { throw std::runtime_error("Vector4 constructor requires a tuple of size 4");}
-            new (t) Vector4{nb::cast<float>(tup[0]), nb::cast<float>(tup[1]), nb::cast<float>(tup[2]), nb::cast<float>(tup[3])};
-        })
         .def_rw("x", &Vector4::x)
         .def_rw("y", &Vector4::y)
         .def_rw("z", &Vector4::z)

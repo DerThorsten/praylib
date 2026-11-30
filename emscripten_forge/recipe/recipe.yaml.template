@@ -1,90 +1,75 @@
 context:
-  version: 0.7.3
+  # filled in by scripts/build_emscripten_forge_pkg.sh from pyproject.toml
+  version: VERSION_PLACEHOLDER_TO_BE_REPLACED
   name: praylib
 
 source:
   path: PATH_PLACEHOLDER_TO_BE_REPLACED
 
 build:
-  number: 2
-
+  # local builds: a build number above a published one
+  number: 1000
 
 outputs:
-  - package:
-      name: praylib-host
-      version: ${{ version }}
+- package:
+    name: praylib
+    version: ${{ version }}
 
+  build:
+    script: build_pkg.sh
+    files:
+      exclude:
+      - '**/__pycache__/**'
+      - '**/*.pyc'
+    python:
+      skip_pyc_compilation:
+      - '**/*.py'
+
+  requirements:
     build:
-      script: build_host.sh
+    - ${{ compiler("c") }}
+    - ${{ compiler("cxx") }}
+    - cross-python_${{ target_platform }}
+    - cmake >=4.0
+    - ninja
+    - numpy
+    - nanobind <2.10.2
+    - scikit-build-core
+    - python
+    - pip
+    host:
+    - python-dev
+    - numpy
+    # (variant.yaml still pins 5.5)
+    - raylib-static >=6.2
+    run:
+    - numpy
+    - python
+    # GLFW in the runtime
+    - pyjs >=6.2
 
+  tests:
+  - script: pytester
+    files:
+      recipe:
+      - test_praylib.py
     requirements:
       build:
-      - ${{ compiler("cxx") }}
-      - cmake>=4.0
-      - ninja
-      - numpy
-      - python
-      host:
-      - python
-      - pybind11 <3
-      - pyjs
-      - numpy
-      - pyjs
-      - libpython
-      - zstd
-      - openssl
-      - xz
-
+      - pytester
+      - playwright 1.62.*
+      - playwright-python 1.62.*
       run:
-      - numpy
-      - python
-      - pyjs
-
-
-
-  - package:
-      name: praylib
-      version: ${{ version }}
-
-    build:
-      script: build_pkg.sh
-
+      - pytester-run
+  - script: generic-testing --allow-pthread
     requirements:
       build:
-      - ${{ compiler("cxx") }}
-      - cross-python_emscripten-wasm32
-      - cmake>=4.0
-      - ninja
-      - numpy
-      - nanobind
-      - scikit-build-core
-      - python
-      - pip
-      host:
-      - python
-      - numpy
-      - raylib
-
-      run:
-      - numpy
-      - python
-
-    tests:
-      - script: pytester
-        files:
-          recipe:
-          - test_praylib.py
-        requirements:
-          build:
-          - pytester
-          run:
-          - pytester-run
+      - generic-testing
 
 about:
   license: MIT
   license_file: LICENSE
-  summary: python bindings for box2d v3, a 2D physics engine
-  homepage: https://github.com/DerThorsten/pyb2d3
+  summary: pythonic bindings for raylib
+  homepage: https://github.com/DerThorsten/praylib
 
 extra:
   recipe-maintainers:

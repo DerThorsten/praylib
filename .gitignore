@@ -52,11 +52,6 @@ dist/
 
 dependencies/
 
-sandbox/hello_world/deploy
-sandbox/hello_world/env
-sandbox/hello_world/environment-wasm.yml
-sandbox/hello_world/praylibconf.toml
-
 
 # jupyter notebook checkpoints
 .ipynb_checkpoints/
@@ -77,8 +72,6 @@ init.sh
 .benchmarks/
 .ruff_cache/
 .pytest_cache/
-.micromamba
-]
 
 # egg-info directories ALL OF THEM
 **/*.egg-info/
@@ -94,14 +87,6 @@ emscripten_forge/output/
 emscripten_forge/recipe/recipe.yaml
 
 # ignore the variant file (we donwload it on the fly)
-emscripten_forge/variant.yaml
-
-deploy
-
-
-post.js.in
-
-build_wasm/
-
+emscripten_forge/variant*.yaml
 
 emscripten_forge/recipe_src

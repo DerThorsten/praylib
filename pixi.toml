@@ -1,0 +1,41 @@
+[workspace]
+name = "praylib"
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-arm64", "osx-64", "win-64"]
+
+[dependencies]
+# build
+cxx-compiler = "*"
+c-compiler = "*"
+cmake = "*"
+ninja = "*"
+scikit-build-core = "*"
+nanobind = "*"
+pip = "*"
+python = "3.14.*"  # the python of emscripten-forge/6x
+# run
+numpy = "*"
+# tests
+pytest = "*"
+# emscripten-forge package
+rattler-build = "*"
+curl = "*"
+
+# conda-forge has no raylib: it is fetched and built by cmake (FETCH_RAYLIB).
+# the build dir lives in .pixi: its cmake cache belongs to this environment
+[tasks.configure]
+cmd = "cmake -S . -B .pixi/build -G Ninja -DFETCH_RAYLIB=ON -DCMAKE_BUILD_TYPE=Release"
+
+[tasks.build]
+description = "Build the extension in place (copied into src/module/praylib)"
+cmd = "cmake --build .pixi/build"
+depends-on = ["configure"]
+
+[tasks.emscripten]
+description = "Build the emscripten-forge package (emscripten-forge/6x): emscripten [wasm32|wasm64] [rattler-build args]"
+cmd = "bash scripts/build_emscripten_forge_pkg.sh"
+
+[tasks.test]
+description = "Run the tests (in-place build)"
+cmd = "python -m pytest tests"
+depends-on = ["build"]
