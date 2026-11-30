@@ -21,6 +21,17 @@ pytest = "*"
 rattler-build = "*"
 curl = "*"
 
+# linux: raylib's bundled GLFW (X11) and OpenGL
+[target.linux-64.dependencies]
+xorg-libx11 = "*"
+xorg-libxrandr = "*"
+xorg-libxinerama = "*"
+xorg-libxcursor = "*"
+xorg-libxi = "*"
+xorg-libxext = "*"
+xorg-xorgproto = "*"
+libgl-devel = "*"
+
 # conda-forge has no raylib: it is fetched and built by cmake (FETCH_RAYLIB).
 # the build dir lives in .pixi: its cmake cache belongs to this environment
 [tasks.configure]
