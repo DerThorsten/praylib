@@ -44,32 +44,32 @@ my_game/
 
 ## 3. Build the page
 
+You need Python 3 and `deploy.py` from praylib's repository, nothing else:
+praylib itself (built for WebAssembly) comes from
+[emscripten-forge](https://emscripten-forge.org), pyjs from npm, both are
+downloaded and copied into the page. `deploy.py` uses only the standard library.
+
 ```bash
-python -m praylib.deploy my_game --out site --praylib build/wasm32
+git clone --depth 1 --branch 0.8.0 https://github.com/DerThorsten/praylib
+python praylib/src/module/praylib/deploy.py my_game --out site
 python -m http.server -d site 8000      # open http://localhost:8000
 ```
 
-(`python -m praylib.deploy` with praylib importable.) `deploy.py` uses only the
-standard library, so it also runs on its own:
-`python /path/to/praylib/src/module/praylib/deploy.py my_game --out site ...`.
+With praylib installed natively, `python -m praylib.deploy my_game --out site`
+does the same.
 
 | option | |
 | --- | --- |
 | `--out DIR` | the page directory (recreated) |
 | `--main FILE.py` | the entry started by default (default: `main.py`, else the first) |
-| `--praylib PATH` | a local praylib build: `build/wasm32` (`pixi run wasm`), a conda package or a rattler-build output directory |
-| `--packages NAME ...` | more [emscripten-forge](https://emscripten-forge.org) packages, e.g. `scipy` (pinned with their dependencies when the page is built) |
+| `--packages NAME ...` | more emscripten-forge packages, e.g. `scipy` (pinned with their dependencies when the page is built) |
 | `--title TEXT` | the page title |
 | `--cache DIR` | where downloads are cached (default `~/.cache/praylib-deploy`) |
+| `--praylib PATH` | a praylib of your own instead of emscripten-forge's: `build/wasm32` of a praylib checkout (`pixi run wasm`), a conda package or a rattler-build output directory |
 
-:::{note}
-praylib is not on emscripten-forge yet, so `--praylib` is needed: build it once
-in a praylib checkout with `pixi run wasm` (see {doc}`installation`) and pass
-`build/wasm32`.
-:::
-
-numpy is always included (praylib needs it). Pure Python packages of your own
-go into the folder.
+The page pins what it loads: the newest praylib on emscripten-forge (for the
+Python of pyjs) and its dependencies (numpy, ...) when the page is built. Pure
+Python packages of your own go into the folder.
 
 ## The page
 
@@ -110,18 +110,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # praylib: deploy.py and the WebAssembly build
-      - uses: actions/checkout@v4
-        with:
-          repository: DerThorsten/praylib
-          path: praylib
-      - uses: prefix-dev/setup-pixi@v0.8.8
-        with:
-          manifest-path: praylib/pixi.toml
-          environments: wasm
-          cache: false
-      - run: pixi run --manifest-path praylib/pixi.toml wasm
-      - run: python3 praylib/src/module/praylib/deploy.py my_game --out site --praylib praylib/build/wasm32 --title "My game"
+      # deploy.py (praylib itself comes from emscripten-forge)
+      - run: git clone --depth 1 --branch 0.8.0 https://github.com/DerThorsten/praylib
+      - run: python3 praylib/src/module/praylib/deploy.py my_game --out site --title "My game"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -141,8 +132,8 @@ jobs:
 ```
 
 Then, in the repository's settings, set **Pages → Source** to **GitHub Actions**.
-Once praylib is on emscripten-forge, the praylib checkout and build go away and
-`deploy.py` takes praylib from there.
+No build step: the job only downloads (praylib, numpy and pyjs are cached by
+`deploy.py` in `~/.cache/praylib-deploy`).
 
 ## How it works
 

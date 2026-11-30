@@ -23,10 +23,12 @@ On Linux the X11 and OpenGL development files come from conda-forge (see
 
 ## For the browser
 
-Pages made with {doc}`praylib.deploy <web>` load praylib as a WebAssembly
-package. praylib is not on [emscripten-forge](https://emscripten-forge.org) yet:
-until it is, build the package once and pass it to the deploy command
-(`--praylib`):
+Nothing to install: praylib for the browser is the `praylib` package of
+[emscripten-forge](https://emscripten-forge.org), and pages made with
+{doc}`deploy.py <web>` take it from there.
+
+Working on praylib itself, build the WebAssembly package from your checkout and
+pass it to the deploy command (`--praylib`):
 
 ```bash
 pixi run wasm             # build/wasm32: fast, incremental (emscripten + cmake)
