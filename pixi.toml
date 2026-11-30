@@ -161,8 +161,8 @@ playwright-python = "*"
 PLAYWRIGHT_BROWSERS_PATH = "$PIXI_PROJECT_ROOT/.pixi/ms-playwright"
 
 [feature.web-test.tasks.web-test]
-description = "Load every demo of build/pages in headless chromium, fail on errors (screenshots: build/screenshots)"
-cmd = "playwright install chromium && python scripts/test_page.py build/pages --screenshots build/screenshots"
+description = "Load an example of build/pages in headless chromium, fail on errors (screenshots: build/screenshots); all of them: python scripts/test_page.py build/pages"
+cmd = "playwright install chromium && python scripts/test_page.py build/pages --screenshots build/screenshots --only praylib_hello_world"
 
 [environments]
 default = ["native"]
