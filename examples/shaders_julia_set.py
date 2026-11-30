@@ -6,7 +6,7 @@ from pathlib import Path
 
 import praylib as pr
 
-GLSL_VERSION = 100 if pr.is_web() else 330
+GLSL_VERSION = "300es" if pr.is_web() else "330"  # WebGL2: GLSL ES 3.00
 RESOURCES = Path(__file__).parent / "resources"
 
 # A few good julia sets

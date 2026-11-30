@@ -1,13 +1,15 @@
-#version 100
-
-precision mediump float;
+#version 300 es
+precision highp float;
 
 // Input vertex attributes (from vertex shader)
-varying vec2 fragTexCoord;
-varying vec4 fragColor;
+in vec2 fragTexCoord;
+in vec4 fragColor;
+
+// Output fragment color
+out vec4 finalColor;
 
 // Custom variables
-const float PI = 3.14159265358979323846;
+#define PI 3.14159265358979323846
 uniform float uTime;
 
 float divisions = 5.0;
@@ -56,5 +58,5 @@ void main()
     float alpha = Rectangle(fpos, 0.216, 1.0);
     vec3 color = vec3(0.3, 0.3, 0.3);
 
-    gl_FragColor = vec4(color, alpha);
+    finalColor = vec4(color, alpha);
 }

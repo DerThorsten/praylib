@@ -4,6 +4,13 @@ def test_import():
     assert praylib.is_web()
 
 
+def test_opengl_es3():
+    """raylib-static built for OpenGL ES 3 / WebGL2: the examples' shaders are GLSL ES 3.00"""
+    from praylib import rlgl
+
+    assert rlgl.get_version() == rlgl.RL_OPENGL_ES_30
+
+
 def test_image_without_window():
     from praylib import raylib as rl
 

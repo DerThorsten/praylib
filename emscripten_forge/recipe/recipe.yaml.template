@@ -40,7 +40,8 @@ outputs:
     host:
     - python-dev
     - numpy
-    # (variant.yaml still pins 5.5)
+    # (variant.yaml still pins 5.5); build for OpenGL ES 3 (GLSL ES 3.00), see
+    # test_opengl_es3: emscripten-forge/recipes#8761
     - raylib-static >=6.2
     # header only, compiled into praylib
     - raygui >=5.0

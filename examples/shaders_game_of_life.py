@@ -10,7 +10,7 @@ import numpy as np
 import praylib as pr
 from praylib import gui
 
-GLSL_VERSION = 100 if pr.is_web() else 330
+GLSL_VERSION = "300es" if pr.is_web() else "330"  # WebGL2: GLSL ES 3.00
 RESOURCES = Path(__file__).parent / "resources"
 SCREEN_WIDTH, SCREEN_HEIGHT = 800, 450
 

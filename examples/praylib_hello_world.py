@@ -19,13 +19,10 @@ logo = pray.load_image(str(this_dir / "resources" / "emscripten_forge.png"))
 logo_texture = pray.load_texture_from_image(logo)
 pray.unload_image(logo)
 
-if pray.is_web():
-    GLSL_VERSION = 100
-else:
-    GLSL_VERSION = 330
+GLSL_VERSION = "300es" if pray.is_web() else "330"  # WebGL2: GLSL ES 3.00
 
 shader_path = str(shader_dir / f"glsl{GLSL_VERSION}/cubes_panning.fs")
-shader = pray.load_shader("",shader_path)
+shader = pray.load_shader(None, shader_path)
 
 class Shader:
     def __init__(self):
