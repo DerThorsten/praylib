@@ -33,6 +33,9 @@ if(FETCH_RAYLIB)
         SOURCE_SUBDIR none
     )
     FetchContent_MakeAvailable(raylib raygui)
+    # HDR images (.hdr, float data): off in raylib's config.h, on as in the
+    # emscripten-forge raylib-static
+    target_compile_definitions(raylib PRIVATE SUPPORT_FILEFORMAT_HDR=1)
 elseif(NOT EMSCRIPTEN)
     find_package(raylib REQUIRED)
 endif()
@@ -54,19 +57,23 @@ set(PY_SOURCES
     src/generated/rcamera.cpp
     src/manual/raylib.cpp
     src/manual/raygui.cpp
+    src/manual/rlgl.cpp
     src/raygui_impl.c
 )
 
 if(EMSCRIPTEN)
     # a side module of the pyjs runtime (which has GL + GLFW, pyjs >= 6.2).
     # NOSTRIP: stripping removes the dylink section
-    nanobind_add_module(_praylib NOSTRIP ${PY_SOURCES} src/web_gl_guard.c)
+    nanobind_add_module(_praylib NOSTRIP ${PY_SOURCES} src/web_gl_guard.c src/web_audio_glue.c)
     target_compile_definitions(_praylib PRIVATE PLATFORM_WEB)
     # -Bsymbolic: our nanobind binds to itself, not to the (other) nanobind
     # the pyjs runtime exports
     target_link_options(_praylib PRIVATE "SHELL: -sSIDE_MODULE=1" "-Wl,-Bsymbolic")
-    target_link_libraries(_praylib PRIVATE $ENV{PREFIX}/lib/libraylib.a)
-    target_include_directories(_praylib PRIVATE $ENV{PREFIX}/include)
+    # the emscripten env with raylib-static / raygui (cached: re-configures by ninja
+    # run without the PREFIX of the first configure)
+    set(WASM_PREFIX "$ENV{PREFIX}" CACHE PATH "the emscripten environment with raylib-static")
+    target_link_libraries(_praylib PRIVATE ${WASM_PREFIX}/lib/libraylib.a)
+    target_include_directories(_praylib PRIVATE ${WASM_PREFIX}/include)
 else()
     nanobind_add_module(_praylib STABLE_ABI ${PY_SOURCES})
     target_link_libraries(_praylib PRIVATE raylib)
@@ -81,8 +88,9 @@ if(DEFINED SKBUILD)
     install(DIRECTORY ${CMAKE_SOURCE_DIR}/src/module/praylib/ DESTINATION ${SKBUILD_PROJECT_NAME}
             PATTERN "_praylib*.so" EXCLUDE
             PATTERN "__pycache__" EXCLUDE)
-else()
-    # in-place build: the extension next to the python sources
+elseif(NOT EMSCRIPTEN)
+    # in-place build: the extension next to the python sources (the wasm build
+    # stays in its build dir: deploy.py --praylib <build dir>)
     add_custom_command(TARGET _praylib POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:_praylib> ${CMAKE_SOURCE_DIR}/src/module/praylib
         COMMENT "Copying _praylib to python package directory"

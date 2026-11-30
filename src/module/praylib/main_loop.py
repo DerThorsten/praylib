@@ -24,18 +24,21 @@ def set_main_loop_callback(func):
     browser it returns at once: the frames come from the browser
     (requestAnimationFrame). An error in a frame stops the loop there.
     """
+    last_t = perf_counter()
     if pyjs is not None:
-
-        def frame(dt):
+        # dt measured here as natively (from this call on, also after a restart)
+        def frame(_):
+            nonlocal last_t
+            now = perf_counter()
             try:
-                func(dt)
+                func(now - last_t)
             except Exception:
                 pyjs.cancel_main_loop()
                 _report(traceback.format_exc())
+            last_t = now
 
         pyjs.set_main_loop_callback(frame, 0)
         return
-    last_t = perf_counter()
     while not window_should_close():
         curr_t = perf_counter()
         func(curr_t - last_t)

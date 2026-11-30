@@ -8,6 +8,7 @@ void bind_raylib_manual(nb::module_& m);
 void bind_rcamera_generated(nb::module_& m);
 void bind_raymath_generated(nb::module_& m);
 void bind_rlgl_generated(nb::module_& m);
+void bind_rlgl_manual(nb::module_& m);
 void bind_raygui_generated(nb::module_& m);
 void bind_raygui_manual(nb::module_& m);
 
@@ -24,6 +25,7 @@ NB_MODULE(_praylib, m)
     bind_raymath_generated(raymath);
     auto rlgl = m.def_submodule("rlgl", "rlgl: the OpenGL abstraction layer of raylib");
     bind_rlgl_generated(rlgl);
+    bind_rlgl_manual(rlgl);
     auto gui = m.def_submodule("raygui", "raygui: immediate mode gui");
     bind_raygui_generated(gui);
     bind_raygui_manual(gui);

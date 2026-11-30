@@ -40,6 +40,9 @@ def run_entry(page, url, timeout, screenshot=None):
     def on_console(message):
         if message.type == "error":
             problems.append(f"console error: {message.text}")
+        # raylib's log: a missing file, a shader that does not compile / link, ...
+        if message.text.startswith("WARNING:") and "Failed" in message.text:
+            problems.append(f"raylib: {message.text}")
         if message.text.startswith(READY):
             ready.append(True)
 

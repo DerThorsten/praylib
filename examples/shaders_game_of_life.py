@@ -11,7 +11,7 @@ import praylib as pr
 from praylib import gui
 
 GLSL_VERSION = "300es" if pr.is_web() else "330"  # WebGL2: GLSL ES 3.00
-RESOURCES = Path(__file__).parent / "resources"
+RESOURCES = Path(__file__).parent / "resources" / "shaders"
 SCREEN_WIDTH, SCREEN_HEIGHT = 800, 450
 
 # Interaction mode

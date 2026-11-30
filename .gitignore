@@ -6,6 +6,8 @@
 *.lo
 *.o
 *.obj
+# (but the examples' 3d models)
+!examples/resources/**/*.obj
 
 # Precompiled Headers
 *.gch

@@ -52,8 +52,37 @@ function loadMonaco() {
 }
 
 function monacoEditor(monaco, parent, onRun) {
+  // Monokai (as the page and the docs)
   monaco.editor.defineTheme("praylib", {
-    base: "vs-dark", inherit: true, rules: [], colors: { "editor.background": "#1b1d21" },
+    base: "vs-dark", inherit: true,
+    rules: [
+      { token: "", foreground: "F8F8F2", background: "272822" },
+      { token: "comment", foreground: "75715E" },
+      { token: "string", foreground: "E6DB74" },
+      { token: "number", foreground: "AE81FF" },
+      { token: "keyword", foreground: "F92672" },
+      { token: "operator", foreground: "F92672" },
+      { token: "type", foreground: "66D9EF", fontStyle: "italic" },
+      { token: "identifier", foreground: "F8F8F2" },
+      { token: "delimiter", foreground: "F8F8F2" },
+      { token: "tag", foreground: "F92672" },
+      { token: "attribute.name", foreground: "A6E22E" },
+    ],
+    colors: {
+      "editor.background": "#272822",
+      "editor.foreground": "#F8F8F2",
+      "editor.lineHighlightBackground": "#3E3D32",
+      "editor.selectionBackground": "#49483E",
+      "editorCursor.foreground": "#F8F8F0",
+      "editorLineNumber.foreground": "#75715E",
+      "editorLineNumber.activeForeground": "#F8F8F2",
+      "editorIndentGuide.background1": "#3B3A32",
+      "editorWhitespace.foreground": "#3B3A32",
+      "editorWidget.background": "#1E1F1C",
+      "editorSuggestWidget.background": "#1E1F1C",
+      "editorSuggestWidget.selectedBackground": "#49483E",
+      "scrollbarSlider.background": "#49483E88",
+    },
   });
   const editor = monaco.editor.create(parent, {
     language: "python", theme: "praylib", automaticLayout: true,
@@ -86,6 +115,50 @@ function textareaEditor(parent, onRun) {
   };
 }
 
+const SIZE_KEY = "praylib-code-size"; // {width, height} the user dragged (px)
+
+/** the handle on the code pane's edge: drag to resize it (its width when beside the
+ * canvas, its height when below it: narrow screens); the size is remembered */
+function setupResizer(pane) {
+  const handle = $("code-resizer");
+  const stacked = () => getComputedStyle(pane.parentElement).flexDirection === "column";
+  let size = {};
+  try { size = JSON.parse(localStorage.getItem(SIZE_KEY)) || {}; } catch (e) { /* defaults */ }
+  const apply = () => {
+    if (size.width) pane.style.setProperty("--code-width", `${size.width}px`);
+    if (size.height) pane.style.setProperty("--code-height", `${size.height}px`);
+  };
+  apply();
+
+  let dragging = null; // the pointer id
+  handle.addEventListener("pointerdown", (e) => {
+    dragging = e.pointerId;
+    try { handle.setPointerCapture(e.pointerId); } catch (err) { /* not needed */ }
+    handle.classList.add("dragging");
+    e.preventDefault();
+  });
+  // (moves from window: pointer capture of touches differs between browsers)
+  window.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== dragging) return;
+    const rect = pane.getBoundingClientRect();
+    if (stacked()) {
+      size.height = Math.max(160, Math.min(rect.bottom - e.clientY, window.innerHeight * 0.9));
+    } else {
+      size.width = Math.max(240, Math.min(rect.right - e.clientX, window.innerWidth - 160));
+    }
+    apply();
+    e.preventDefault();
+  }, { passive: false });
+  const done = (e) => {
+    if (e.pointerId !== dragging) return;
+    dragging = null;
+    handle.classList.remove("dragging");
+    try { localStorage.setItem(SIZE_KEY, JSON.stringify(size)); } catch (err) { /* not kept */ }
+  };
+  window.addEventListener("pointerup", done);
+  window.addEventListener("pointercancel", done);
+}
+
 function loadEdits() {
   try { return JSON.parse(localStorage.getItem(EDITS_KEY)) || {}; } catch (e) { return {}; }
 }
@@ -94,19 +167,29 @@ function saveEdits(edits) {
   try { localStorage.setItem(EDITS_KEY, JSON.stringify(edits)); } catch (e) { /* not kept */ }
 }
 
-/** the code pane for the file `path`; call after python started, before the example */
-export function setupEditor(pyjs, path) {
+/** the code pane; call after python started. load(path) before each example starts */
+export function setupEditor(pyjs) {
   const fs = pyjs.FS;
-  const entry = path.split("/").pop();
-  const original = fs.readFile(path, { encoding: "utf8" });
-  let saved = original; // the text in the file system
+  let path, entry, original, saved; // the file shown, its original, the text in the file system
   let editor = null;
+  const originals = {}; // path: the original text (before kept edits were written)
 
-  // an edit run on an earlier visit (on this very original): into the file system
-  const edit = loadEdits()[path];
-  if (edit && edit.original === original) {
-    fs.writeFile(path, edit.text);
-    saved = edit.text;
+  /** show the file `path` (an edit run on an earlier visit, on this very original:
+   * into the file system first) */
+  function load(newPath) {
+    path = newPath;
+    entry = path.split("/").pop();
+    originals[path] ??= fs.readFile(path, { encoding: "utf8" });
+    original = originals[path];
+    saved = fs.readFile(path, { encoding: "utf8" });
+    const edit = loadEdits()[path];
+    if (edit && edit.original === original && saved === original) {
+      fs.writeFile(path, edit.text);
+      saved = edit.text;
+    }
+    if (editor) editor.set(saved);
+    showError(null);
+    updateLabel();
   }
 
   function keepEdit(text) {
@@ -123,6 +206,7 @@ export function setupEditor(pyjs, path) {
   }
 
   function updateLabel() {
+    if (!path) return;
     const text = editor ? editor.get() : saved;
     $("code-file").textContent = entry + (text !== original ? " ●" : "");
   }
@@ -172,6 +256,7 @@ export function setupEditor(pyjs, path) {
     $("code-toggle").classList.remove("active");
   }
 
+  setupResizer($("code"));
   $("code-toggle").addEventListener("click", () => ($("code").hidden ? open() : close()));
   $("code-close").addEventListener("click", close);
   $("code-run").addEventListener("click", run);
@@ -179,6 +264,7 @@ export function setupEditor(pyjs, path) {
   globalThis.praylibError = (text) => showError(text); // errors in a frame (praylib.main_loop)
 
   return {
+    load,
     showError,
     // fetch monaco in the background: the first open is instant
     preload: () => (window.requestIdleCallback ?? ((fn) => setTimeout(fn, 1000)))(() => loadMonaco()),
