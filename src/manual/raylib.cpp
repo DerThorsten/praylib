@@ -3,7 +3,9 @@
 // The list is MANUAL["raylib"] in scripts/generate_bindings.py.
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
+#include <utility>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -109,6 +111,171 @@ namespace
             }
             default:
                 throw std::invalid_argument("unknown shader uniform type " + std::to_string(type));
+        }
+    }
+
+    // python audio callbacks / processors. raylib's AudioCallback has no user data:
+    // a fixed set of C functions (trampolines), each with a slot holding the python
+    // function and the layout of the buffer it gets (a numpy view, valid during the
+    // call only). Natively they run on the audio thread, under raudio's lock: they
+    // take the GIL, so every audio function releases it (generate_bindings.py).
+    enum class AudioKind { free, callback, processor, mixed };
+
+    struct AudioSlot
+    {
+        AudioKind kind = AudioKind::free;
+        AudioStream stream{};  // (callback / processor)
+        PyObject* fn = nullptr;
+        int channels = 2;
+        int sample_size = 32;
+    };
+
+    constexpr size_t AUDIO_SLOTS = 16;
+    AudioSlot audio_slots[AUDIO_SLOTS];
+
+    template <class T>
+    nb::object view(void* data, unsigned int frames, int channels)
+    {
+        size_t shape[2] = {frames, size_t(channels)};
+        return nb::cast(nb::ndarray<nb::numpy, T>(static_cast<T*>(data), 2, shape, nb::handle()),
+                        nb::rv_policy::reference);
+    }
+
+    template <size_t N>
+    void audio_trampoline(void* data, unsigned int frames)
+    {
+        nb::gil_scoped_acquire gil;
+        AudioSlot& slot = audio_slots[N];
+        if (slot.fn == nullptr)
+        {
+            return;
+        }
+        try
+        {
+            nb::object buffer = slot.sample_size == 8    ? view<uint8_t>(data, frames, slot.channels)
+                                : slot.sample_size == 16 ? view<int16_t>(data, frames, slot.channels)
+                                                         : view<float>(data, frames, slot.channels);
+            nb::handle(slot.fn)(buffer);
+        }
+        catch (nb::python_error& e)
+        {
+            e.discard_as_unraisable(slot.fn);
+        }
+    }
+
+    template <size_t... I>
+    constexpr std::array<AudioCallback, sizeof...(I)> make_trampolines(std::index_sequence<I...>)
+    {
+        return {audio_trampoline<I>...};
+    }
+
+    constexpr auto trampolines = make_trampolines(std::make_index_sequence<AUDIO_SLOTS>{});
+
+    size_t find_slot(AudioKind kind, rAudioBuffer* stream, nb::handle fn)
+    {
+        for (size_t i = 0; i < AUDIO_SLOTS; i++)
+        {
+            const AudioSlot& slot = audio_slots[i];
+            if (slot.kind == kind && slot.stream.buffer == stream && (!fn.is_valid() || slot.fn == fn.ptr()))
+            {
+                return i;
+            }
+        }
+        return AUDIO_SLOTS;
+    }
+
+    // a free slot filled (before raylib may call it)
+    size_t new_slot(AudioKind kind, AudioStream stream, nb::handle fn, int channels, int sample_size)
+    {
+        size_t i = find_slot(AudioKind::free, nullptr, nb::handle());
+        if (i == AUDIO_SLOTS)
+        {
+            throw std::runtime_error("too many audio callbacks / processors (at most 16)");
+        }
+        audio_slots[i] = {kind, stream, fn.inc_ref().ptr(), channels, sample_size};
+        return i;
+    }
+
+    // (after raylib stopped calling it)
+    void free_slot(size_t i)
+    {
+        nb::handle(audio_slots[i].fn).dec_ref();
+        audio_slots[i] = {};
+    }
+
+    // raylib calls without the GIL (they take raudio's lock)
+    template <class F>
+    void without_gil(F f)
+    {
+        nb::gil_scoped_release release;
+        f();
+    }
+
+    void set_audio_stream_callback(AudioStream stream, nb::handle callback)
+    {
+        size_t i = find_slot(AudioKind::callback, stream.buffer, nb::handle());
+        if (i < AUDIO_SLOTS)
+        {
+            without_gil([&] { SetAudioStreamCallback(stream, nullptr); });
+            free_slot(i);
+        }
+        if (!callback.is_none())
+        {
+            i = new_slot(AudioKind::callback, stream, callback, int(stream.channels), int(stream.sampleSize));
+            without_gil([&] { SetAudioStreamCallback(stream, trampolines[i]); });
+        }
+    }
+
+    void attach_audio_stream_processor(AudioStream stream, nb::handle processor)
+    {
+        size_t i = new_slot(AudioKind::processor, stream, processor, 2, 32);  // (the mixing format)
+        without_gil([&] { AttachAudioStreamProcessor(stream, trampolines[i]); });
+    }
+
+    void detach_audio_stream_processor(AudioStream stream, nb::handle processor)
+    {
+        size_t i = find_slot(AudioKind::processor, stream.buffer, processor);
+        if (i < AUDIO_SLOTS)
+        {
+            without_gil([&] { DetachAudioStreamProcessor(stream, trampolines[i]); });
+            free_slot(i);
+        }
+    }
+
+    void attach_audio_mixed_processor(nb::handle processor)
+    {
+        size_t i = new_slot(AudioKind::mixed, AudioStream{}, processor, 2, 32);
+        without_gil([&] { AttachAudioMixedProcessor(trampolines[i]); });
+    }
+
+    void detach_audio_mixed_processor(nb::handle processor)
+    {
+        size_t i = find_slot(AudioKind::mixed, nullptr, processor);
+        if (i < AUDIO_SLOTS)
+        {
+            without_gil([&] { DetachAudioMixedProcessor(trampolines[i]); });
+            free_slot(i);
+        }
+    }
+
+    // all of them detached (at exit: no calls into a finalizing python)
+    void clear_audio_callbacks()
+    {
+        for (size_t i = 0; i < AUDIO_SLOTS; i++)
+        {
+            AudioSlot slot = audio_slots[i];
+            if (slot.kind == AudioKind::callback)
+            {
+                set_audio_stream_callback(slot.stream, nb::none());
+            }
+            else if (slot.kind == AudioKind::processor)
+            {
+                detach_audio_stream_processor(slot.stream, slot.fn);
+            }
+            else if (slot.kind == AudioKind::mixed)
+            {
+                detach_audio_mixed_processor(slot.fn);
+            }
         }
     }
 }  // namespace
@@ -227,14 +394,49 @@ void bind_raylib_manual(nb::module_& m)
     }, "Load samples data from wave as a float32 array (frames, channels)", nb::arg("wave"));
     m.def("update_sound", [](Sound sound, nb::handle data, int frame_count) {
         nb::bytes bytes = as_bytes(data);
-        UpdateSound(sound, bytes.c_str(), frame_count);
+        without_gil([&] { UpdateSound(sound, bytes.c_str(), frame_count); });
     }, "Update sound buffer with new data (a buffer in the sound's format)",
        nb::arg("sound"), nb::arg("data"), nb::arg("frame_count"));
     m.def("update_audio_stream", [](AudioStream stream, nb::handle data, int frame_count) {
         nb::bytes bytes = as_bytes(data);
-        UpdateAudioStream(stream, bytes.c_str(), frame_count);
+        without_gil([&] { UpdateAudioStream(stream, bytes.c_str(), frame_count); });
     }, "Update audio stream buffers with data (a buffer in the stream's format)",
        nb::arg("stream"), nb::arg("data"), nb::arg("frame_count"));
+
+    // python audio callbacks: f(buffer), buffer a numpy view (frames, channels) valid
+    // during the call only (natively: on the audio thread)
+    m.def("set_audio_stream_callback", &set_audio_stream_callback,
+          "Audio thread callback to request new data: callback(buffer) fills the numpy array "
+          "(frames, channels) in the stream's format; None removes it",
+          nb::arg("stream"), nb::arg("callback").none());
+    m.def("attach_audio_stream_processor", &attach_audio_stream_processor,
+          "Attach audio stream processor to stream: processor(buffer) changes the float32 "
+          "array (frames, 2) in place",
+          nb::arg("stream"), nb::arg("processor"));
+    m.def("detach_audio_stream_processor", &detach_audio_stream_processor,
+          "Detach audio stream processor from stream", nb::arg("stream"), nb::arg("processor"));
+    m.def("attach_audio_mixed_processor", &attach_audio_mixed_processor,
+          "Attach audio stream processor to the entire audio pipeline: processor(buffer) changes "
+          "the float32 array (frames, 2) in place",
+          nb::arg("processor"));
+    m.def("detach_audio_mixed_processor", &detach_audio_mixed_processor,
+          "Detach audio stream processor from the entire audio pipeline", nb::arg("processor"));
+    m.def("_clear_audio_callbacks", &clear_audio_callbacks, "Detach all python audio callbacks (at exit)");
+
+    // model animations: a list; raylib's array is freed, its contents belong to the
+    // ModelAnimation objects until unload_model_animations(list)
+    m.def("load_model_animations", [](const char* file_name) {
+        int count = 0;
+        ModelAnimation* animations = LoadModelAnimations(file_name, &count);
+        std::vector<ModelAnimation> result(animations, animations + count);
+        MemFree(animations);
+        return result;
+    }, "Load model animations from file (list of ModelAnimation)", nb::arg("file_name"));
+    m.def("unload_model_animations", [](std::vector<ModelAnimation> animations) {
+        auto* array = static_cast<ModelAnimation*>(MemAlloc(sizeof(ModelAnimation) * animations.size()));
+        std::copy(animations.begin(), animations.end(), array);
+        UnloadModelAnimations(array, int(animations.size()));  // (frees the array too)
+    }, "Unload animation data (the list of load_model_animations)", nb::arg("animations"));
 
     // meshes
     m.def("update_mesh_buffer", [](Mesh mesh, int index, nb::handle data, int offset) {

@@ -1,8 +1,14 @@
 from ._praylib.raylib import *  # noqa: F401,F403
 from ._colors import *  # noqa: F401,F403
 from ._praylib import is_web as _is_web
+from ._praylib.raylib import _clear_audio_callbacks
 
-if _is_web():
+if not _is_web():
+    import atexit
+
+    # the audio thread must not call python callbacks of a finalizing interpreter
+    atexit.register(_clear_audio_callbacks)
+else:
     # in the browser the frames come from the browser (set_main_loop_callback):
     # raylib's frame waiting would busy-wait inside each frame, and
     # WindowShouldClose() sleeps (needs ASYNCIFY, aborts without it)

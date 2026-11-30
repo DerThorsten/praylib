@@ -1,9 +1,13 @@
 [workspace]
 name = "praylib"
 channels = ["conda-forge"]
+platforms = ["linux-64", "osx-arm64", "osx-64", "win-64", "emscripten-wasm32"]
+
+# the native tools
+[feature.native]
 platforms = ["linux-64", "osx-arm64", "osx-64", "win-64"]
 
-[dependencies]
+[feature.native.dependencies]
 # build
 cxx-compiler = "*"
 c-compiler = "*"
@@ -21,8 +25,8 @@ pytest = "*"
 rattler-build = "*"
 curl = "*"
 
-# linux: raylib's bundled GLFW (X11) and OpenGL
-[target.linux-64.dependencies]
+# raylib's bundled GLFW (X11) and OpenGL
+[feature.native.target.linux-64.dependencies]
 xorg-libx11 = "*"
 xorg-libxrandr = "*"
 xorg-libxinerama = "*"
@@ -31,6 +35,32 @@ xorg-libxi = "*"
 xorg-libxext = "*"
 xorg-xorgproto = "*"
 libgl-devel = "*"
+
+# the wasm build without a recipe (its own environment: emscripten's clang must
+# not meet conda-forge's compilers). emscripten-forge/6x has no osx-64 / win-64 emscripten
+[feature.wasm]
+platforms = ["linux-64", "osx-arm64"]
+channels = ["conda-forge", "https://repo.prefix.dev/emscripten-forge/6x"]
+
+[feature.wasm.dependencies]
+emscripten-core = "==6.0.8"
+python = "3.14.*"
+nanobind = "*"
+cmake = "*"
+ninja = "*"
+
+# what the wasm build links against (installed by the task wasm-env)
+[feature.host-wasm32]
+platforms = ["emscripten-wasm32"]
+channels = ["https://repo.prefix.dev/emscripten-forge/6x", "conda-forge"]
+
+[feature.host-wasm32.dependencies]
+python = "3.14.*"
+python-dev = "3.14.*"
+emscripten-abi = "==6.0.8"
+numpy = "*"
+raylib-static = ">=6.2"
+raygui = ">=5.0"
 
 # conda-forge has no raylib: it is fetched and built by cmake (FETCH_RAYLIB).
 # the build dir lives in .pixi: its cmake cache belongs to this environment
@@ -68,16 +98,49 @@ args = [{ arg = "name", default = "praylib_hello_world" }]
 env = { PYTHONPATH = "../src/module" }
 depends-on = ["build"]
 
+# the wasm build without a recipe: incremental (cmake + ninja in build/wasm32)
+[feature.wasm.tasks.wasm-env]
+description = "Install the emscripten environment the wasm build links against (.pixi/envs/host-wasm32)"
+cmd = "pixi install -e host-wasm32 --platform emscripten-wasm32"
+
+[feature.wasm.tasks.wasm-configure]
+cmd = '''
+PREFIX=$PIXI_PROJECT_ROOT/.pixi/envs/host-wasm32 emcmake cmake -S . -B build/wasm32 -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_PROJECT_INCLUDE=emscripten_forge/recipe/overwriteProp.cmake \
+    -DPython_EXECUTABLE=$CONDA_PREFIX/bin/python \
+    -DPython_INCLUDE_DIR=$PIXI_PROJECT_ROOT/.pixi/envs/host-wasm32/include/python3.14 \
+    -DPython_LIBRARY=$PIXI_PROJECT_ROOT/.pixi/envs/host-wasm32/lib/libpython3.14.a
+'''
+depends-on = ["wasm-env"]
+inputs = ["CMakeLists.txt", "pixi.lock"]
+outputs = ["build/wasm32/build.ninja"]
+
+[feature.wasm.tasks.wasm]
+description = "Build praylib for the browser (build/wasm32/_praylib*.so), incrementally"
+cmd = "cmake --build build/wasm32"
+depends-on = ["wasm-configure"]
+
 # deploy.py runs without praylib built (standard library only)
 [tasks.pages]
-description = "The examples page (build/pages), praylib from emscripten_forge/output (pixi run emscripten)"
-cmd = "python src/module/praylib/deploy.py examples --out build/pages --main praylib_hello_world.py --praylib emscripten_forge/output --cache build/cache --title 'praylib examples'"
+description = "The examples page (build/pages), praylib from build/wasm32 (pixi run wasm); pages <dir> for another praylib (e.g. emscripten_forge/output)"
+cmd = "python src/module/praylib/deploy.py examples --out build/pages --main praylib_hello_world.py --praylib {{ praylib }} --cache build/cache --title 'praylib examples'"
+args = [{ arg = "praylib", default = "build/wasm32" }]
 
 [tasks.serve]
-description = "Serve build/pages on http://localhost:8000"
-cmd = "python -m http.server -d build/pages 8000"
+description = "Serve build/pages on http://localhost:8000 (serve <port> for another port)"
+cmd = "python -m http.server -d build/pages {{ port }}"
+args = [{ arg = "port", default = "8000" }]
+
+[tasks.web-dev]
+description = "Everything for the browser: the wasm build (incremental), the examples page, served on http://localhost:8000 (web-dev <port> for another port)"
+args = [{ arg = "port", default = "8000" }]
+depends-on = [{ task = "wasm", environment = "wasm" }, "pages", { task = "serve", args = ["{{ port }}"] }]
 
 # the demos page in headless chromium (playwright; its browser lives in .pixi)
+[feature.web-test]
+platforms = ["linux-64", "osx-arm64", "osx-64", "win-64"]
+
 [feature.web-test.dependencies]
 playwright-python = "*"
 
@@ -89,4 +152,7 @@ description = "Load every demo of build/pages in headless chromium, fail on erro
 cmd = "playwright install chromium && python scripts/test_page.py build/pages --screenshots build/screenshots"
 
 [environments]
-web-test = ["web-test"]
+default = ["native"]
+wasm = { features = ["wasm"], no-default-feature = true }
+web-test = ["native", "web-test"]
+host-wasm32 = { features = ["host-wasm32"], no-default-feature = true }

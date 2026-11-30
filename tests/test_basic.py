@@ -85,6 +85,14 @@ def test_rlgl_defines_and_rcamera():
     assert pr.get_camera_forward(camera) != pr.Vector3(0, 0, -1)
 
 
+def test_pointer_fields():
+    # NULL pointers are None (loaded data: numpy views / lists of references)
+    assert pr.Shader().locs is None
+    assert pr.Model().materials is None and pr.Model().meshes is None
+    assert pr.Mesh().vertices is None and pr.Material().maps is None
+    assert callable(pr.load_model_animations) and callable(pr.load_image_anim)
+
+
 def test_gui_is_there():
     assert gui.STATE_NORMAL == 0
     assert callable(gui.button) and callable(gui.check_box) and callable(gui.text_box)

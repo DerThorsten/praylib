@@ -34,6 +34,32 @@ ARRAY_TYPES = {
     "unsigned char": ("unsigned char", 1),
 }
 COUNT_NAMES = re.compile(r"(count|Count|instances|length)$")
+# pointer fields of structs, with their length (C expressions on the struct `s`):
+#   "array": a writable numpy view onto raylib's memory (shape: length[, columns])
+#   "list":  a list of references to the structs (changing one changes raylib's)
+# None while the pointer is NULL. Valid while the struct's data is loaded (as in C).
+POINTER_FIELDS = {
+    ("Shader", "locs"): ("array", "32", None),  # RL_MAX_SHADER_LOCATIONS
+    ("Model", "meshes"): ("list", "s.meshCount", None),
+    ("Model", "materials"): ("list", "s.materialCount", None),
+    ("Model", "meshMaterial"): ("array", "s.meshCount", None),
+    ("Material", "maps"): ("list", "12", None),  # MAX_MATERIAL_MAPS
+    ("Mesh", "vertices"): ("array", "s.vertexCount", 3),
+    ("Mesh", "texcoords"): ("array", "s.vertexCount", 2),
+    ("Mesh", "texcoords2"): ("array", "s.vertexCount", 2),
+    ("Mesh", "normals"): ("array", "s.vertexCount", 3),
+    ("Mesh", "tangents"): ("array", "s.vertexCount", 4),
+    ("Mesh", "colors"): ("array", "s.vertexCount", 4),
+    ("Mesh", "indices"): ("array", "s.triangleCount", 3),
+    ("Mesh", "animVertices"): ("array", "s.vertexCount", 3),
+    ("Mesh", "animNormals"): ("array", "s.vertexCount", 3),
+    ("Mesh", "boneIndices"): ("array", "s.vertexCount", 4),
+    ("Mesh", "boneWeights"): ("array", "s.vertexCount", 4),
+    ("Font", "glyphs"): ("list", "s.glyphCount", None),
+    ("Font", "recs"): ("list", "s.glyphCount", None),
+    ("ModelSkeleton", "bones"): ("list", "s.boneCount", None),
+    ("AutomationEventList", "events"): ("list", "s.count", None),
+}
 # small value structs: also made from a sequence, tuples / lists convert implicitly
 SEQUENCE_STRUCTS = {"Vector2": "float", "Vector3": "float", "Vector4": "float",
                     "Color": "unsigned char", "Rectangle": "float"}
@@ -57,6 +83,10 @@ OWN_STRUCTS = {
 # rcamera.h repeats raylib's enums for its standalone mode
 NO_ENUMS = {"rcamera"}
 
+# without the GIL: the audio functions (they lock raudio's mutex, under which the
+# audio thread calls python callbacks: those need the GIL), and the vsync wait
+RELEASES_GIL = re.compile(r"Sound|Music|AudioStream|AudioDevice|^EndDrawing$|^WaitTime$")
+
 # bound by hand in src/manual/<module>.cpp
 MANUAL = {
     "raylib": {
@@ -65,9 +95,11 @@ MANUAL = {
         "ExportImageToMemory", "SetWindowIcons", "LoadFontEx", "ImageKernelConvolution",
         "LoadWaveSamples", "UpdateSound", "UpdateAudioStream", "LoadCodepoints",
         "LoadDirectoryFiles", "LoadDirectoryFilesEx", "LoadDroppedFiles", "LoadImagePalette",
-        "UpdateMeshBuffer",
+        "UpdateMeshBuffer", "LoadModelAnimations", "UnloadModelAnimations",
+        "SetAudioStreamCallback", "AttachAudioStreamProcessor", "DetachAudioStreamProcessor",
+        "AttachAudioMixedProcessor", "DetachAudioMixedProcessor",
     },
-    "rlgl": set(),
+    "rlgl": {"rlMultMatrixf"},
     "raymath": set(),
     "raygui": {"GuiTextBox", "GuiListViewEx", "GuiValueBoxFloat", "GuiTextInputBox"},
     "rcamera": set(),
@@ -80,10 +112,7 @@ SKIP = {
         "TextFormat": "python f-strings", "MemAlloc": "C memory", "MemRealloc": "C memory",
         "MemFree": "C memory", "SetTraceLogCallback": "callback", "SetLoadFileDataCallback": "callback",
         "SetSaveFileDataCallback": "callback", "SetLoadFileTextCallback": "callback",
-        "SetSaveFileTextCallback": "callback", "SetAudioStreamCallback": "callback",
-        "AttachAudioStreamProcessor": "callback", "DetachAudioStreamProcessor": "callback",
-        "AttachAudioMixedProcessor": "callback", "DetachAudioMixedProcessor": "callback",
-        "GetWindowHandle": "native handle",
+        "SetSaveFileTextCallback": "callback", "GetWindowHandle": "native handle",
         # files and text: python has them
         "LoadFileData": PYTHON_HAS_IT, "UnloadFileData": PYTHON_HAS_IT, "SaveFileData": PYTHON_HAS_IT,
         "ExportDataAsCode": PYTHON_HAS_IT, "LoadFileText": PYTHON_HAS_IT, "UnloadFileText": PYTHON_HAS_IT,
@@ -110,19 +139,15 @@ SKIP = {
         "UnloadWaveSamples": "load_wave_samples returns an array",
         "LoadRandomSequence": "python random", "UnloadRandomSequence": "python random",
         "GenImageFontAtlas": "TODO", "LoadFontData": "TODO", "UnloadFontData": "TODO",
-        "LoadMusicStreamFromMemory": "TODO (keeps the buffer)", "UnloadModelAnimations": "TODO",
-        "LoadModelAnimations": "TODO (ownership of the animation array)",
-        "LoadAutomationEventList": "TODO", "UnloadAutomationEventList": "TODO",
-        "ExportAutomationEventList": "TODO", "SetAutomationEventList": "TODO",
-        "LoadVrStereoConfig": "TODO", "UnloadVrStereoConfig": "TODO", "LoadImageAnim": "TODO",
-        "LoadImageAnimFromMemory": "TODO", "LoadImageRaw": "TODO", "LoadShaderFromMemory": None,
-        "GetClipboardImage": None, "GetPixelColor": "raw pixel pointer: load_image_colors",
+        "LoadMusicStreamFromMemory": "TODO (keeps the buffer)",
+        "LoadImageAnimFromMemory": "TODO", "LoadShaderFromMemory": None,
+        "GetPixelColor": "raw pixel pointer: load_image_colors",
         "SetPixelColor": "raw pixel pointer: image_draw_pixel", "LoadMaterials": "TODO",
     },
     "raymath": {
         "Vector3ToFloatV": "tuple(v)", "MatrixToFloatV": "tuple(m)",
     },
-    "rlgl": {"rlMultMatrixf": "TODO", "rlGetShaderLocsDefault": "TODO"},
+    "rlgl": {"rlGetShaderLocsDefault": "TODO"},
     "raygui": {
         "GuiLoadIcons": "TODO", "GuiGetIcons": "TODO", "GuiLoadStyleFromMemory": "TODO",
         "GuiLoadIconsFromMemory": "TODO", "GuiTabBarEx": "TODO",
@@ -219,11 +244,27 @@ class Generator:
                     etype, n = re.fullmatch(r"(\w+)\[(\d+)\]", f["type"]).groups()
                     self.emit(f'    {name}_.def_prop_rw("{fname}", []({name}& s) {{ return std::vector<{etype}>(s.{f["name"]}, s.{f["name"]} + {n}); }}, '
                               f'[]({name}& s, std::array<{etype}, {n}> v) {{ std::copy(v.begin(), v.end(), s.{f["name"]}); }}, {doc});')
+                elif (name, f["name"]) in POINTER_FIELDS:
+                    self.bind_pointer_field(name, f, fname, doc)
             self.emit(f'    {name}_.attr("_fields") = nb::make_tuple({", ".join(c_string(snake(f["name"])) for f, k in kinds if k)});')
             self.emit(f"    praylib::add_struct_protocols({name}_);")
         for a in self.data.get("aliases", []):
             if a["type"] in self.structs and own is None:
                 self.emit(f'    m.attr("{a["name"]}") = m.attr("{a["type"]}");')
+
+    def bind_pointer_field(self, name, f, fname, doc):
+        kind, length, columns = POINTER_FIELDS[(name, f["name"])]
+        etype = f["type"].removesuffix("*").strip()
+        get = f"auto& s = nb::cast<{name}&>(self); if (!s.{f['name']}) return nb::none();"
+        if kind == "array":
+            shape = f"{{size_t({length}), size_t({columns})}}" if columns else f"{{size_t({length})}}"
+            ndim = 2 if columns else 1
+            body = (f"{get} size_t shape[{ndim}] = {shape}; "
+                    f"return nb::cast(nb::ndarray<nb::numpy, {etype}>(s.{f['name']}, {ndim}, shape, self));")
+        else:
+            body = (f"{get} nb::list l; for (int i = 0; i < int({length}); ++i) "
+                    f"l.append(nb::cast(&s.{f['name']}[i], nb::rv_policy::reference_internal, self)); return l;")
+        self.emit(f'    {name}_.def_prop_ro("{fname}", [](nb::handle self) -> nb::object {{ {body} }}, {doc});')
 
     def bind_enums(self):
         for e in self.data["enums"]:
@@ -299,6 +340,8 @@ class Generator:
                 arg += ".none()"  # None -> NULL (e.g. load_shader(None, "x.fs"))
             args.append(arg)
         args = "".join(", " + a for a in args)
+        if RELEASES_GIL.search(name):
+            args += ", nb::call_guard<nb::gil_scoped_release>()"
         if all(k == "value" or k == "ref" for k, _, _ in kinds):
             self.emit(f'    m.def("{pname}", &{name}, {doc}{args});')
         else:

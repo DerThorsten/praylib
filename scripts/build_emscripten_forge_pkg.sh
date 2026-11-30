@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build the emscripten-forge package of the local checkout:
-#   scripts/build_emscripten_forge_pkg.sh [wasm32|wasm64] [rattler-build args]
+#   scripts/build_emscripten_forge_pkg.sh [wasm32|wasm64] [--out DIR] [rattler-build args]
+# (--out: another output dir / local channel than emscripten_forge/output)
 set -e
 
 THIS_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
@@ -11,6 +12,10 @@ shift || true
 EMSCRIPTEN_FORGE_DIR=$REPO_ROOT/emscripten_forge
 RECIPE_DIR="$EMSCRIPTEN_FORGE_DIR/recipe"
 OUTPUT_DIR="$EMSCRIPTEN_FORGE_DIR/output"
+if [ "$1" == "--out" ]; then
+    OUTPUT_DIR=$2
+    shift 2
+fi
 
 # only the relevant parts of the repo are the source of the package
 RECIPE_SRC_DIR="$EMSCRIPTEN_FORGE_DIR/recipe_src"

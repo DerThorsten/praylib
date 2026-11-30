@@ -133,6 +133,14 @@ def _normalized(info):
     return info
 
 
+def _hashed(out, name, path):
+    """out/<name>.tar.gz renamed to its content hash, its config entry"""
+    data = (out / f"{name}.tar.gz").read_bytes()
+    url = f"{name}-{content_hash(data)}.tar.gz"
+    (out / f"{name}.tar.gz").rename(out / url)
+    return {"url": url, "path": path, "size": len(data)}
+
+
 def copy_pyjs(out, cache):
     """pyjs' dist/ and wasm32 assets into the page, returns the entry module's url"""
     target = out / f"pyjs-{PYJS_VERSION}"
@@ -169,7 +177,8 @@ def build(code, out, main=None, praylib=None, packages=(), title="praylib", cach
     if main not in entries:
         raise SystemExit(f"{main} is not a top-level .py file of {code}")
     if out.exists():
-        if any(out.iterdir()) and not (out / "config.json").exists():
+        # (editor.js: a page whose build failed before config.json)
+        if any(out.iterdir()) and not (out / "config.json").exists() and not (out / "editor.js").exists():
             raise SystemExit(f"{out} is not empty and not a page written by praylib.deploy")
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -177,15 +186,31 @@ def build(code, out, main=None, praylib=None, packages=(), title="praylib", cach
     copy_page(out, title)
     pyjs_url = copy_pyjs(out, cache)
 
-    # praylib: in a dir named by its hash (pyjs caches packages by url); its
-    # dependencies (numpy, ...) and `packages` pinned to channel urls
     channel = json.loads(_download(f"{CHANNEL}/repodata.json"))["packages"]
-    package = praylib_package(praylib, channel, cache)
-    data = package.read_bytes()
-    url = f"packages/{content_hash(data)}/{package.name}"
-    (out / url).parent.mkdir(parents=True)
-    (out / url).write_bytes(data)
-    urls = [url, *dependencies([*_depends(package), *packages], channel)]
+    archives = []
+    extensions = sorted(Path(praylib).glob("_praylib*.so")) if praylib and Path(praylib).is_dir() else []
+    if extensions:
+        # a cmake build dir (pixi run wasm): the python sources next to this file +
+        # the wasm extension, as an archive into site-packages
+        def sources(info):
+            return None if info.name.startswith("./_praylib") else _normalized(info)
+
+        with _tar_gz(out / "praylib.tar.gz") as tar:
+            tar.add(Path(__file__).parent, arcname=".", filter=sources)
+            tar.add(extensions[0], arcname="./_praylib.cpython-314-wasm32-emscripten.so", filter=_normalized)
+        archives.append(_hashed(out, "praylib", f"/lib/python{PYTHON_VERSION}/site-packages/praylib"))
+        urls = dependencies(["numpy", *packages], channel)
+        name = f"{extensions[0]} (local build)"
+    else:
+        # praylib: in a dir named by its hash (pyjs caches packages by url); its
+        # dependencies (numpy, ...) and `packages` pinned to channel urls
+        package = praylib_package(praylib, channel, cache)
+        data = package.read_bytes()
+        url = f"packages/{content_hash(data)}/{package.name}"
+        (out / url).parent.mkdir(parents=True)
+        (out / url).write_bytes(data)
+        urls = [url, *dependencies([*_depends(package), *packages], channel)]
+        name = package.name
 
     # resources/<prefix>/ folders: an archive each, downloaded (before the start) only
     # by the entries whose name starts with <prefix> (at a "_"): models_loading.py gets
@@ -203,16 +228,13 @@ def build(code, out, main=None, praylib=None, packages=(), title="praylib", cach
     def pack(name, source, arcname, path, filter):
         with _tar_gz(out / f"{name}.tar.gz") as tar:
             tar.add(source, arcname=arcname, filter=filter)
-        data = (out / f"{name}.tar.gz").read_bytes()
-        url = f"{name}-{content_hash(data)}.tar.gz"
-        (out / f"{name}.tar.gz").rename(out / url)
-        return {"url": url, "path": path, "size": len(data)}
+        return _hashed(out, name, path)
 
     config = {
         "pyjs": pyjs_url,
         "urls": urls,
         "packages": [],  # (all pinned: no solver in the browser)
-        "archives": [pack("app", code, ".", "/app", without_own)],
+        "archives": [*archives, pack("app", code, ".", "/app", without_own)],
         "prefix_archives": {
             d.name: pack(f"resources-{d.name}", d, ".", f"/app/resources/{d.name}", _normalized) for d in own
         },
@@ -220,7 +242,7 @@ def build(code, out, main=None, praylib=None, packages=(), title="praylib", cach
         "entries": entries,
     }
     (out / "config.json").write_text(json.dumps(config, indent=2))
-    print(f"page for {code.name} ({', '.join(entries)}) with {package.name} written to {out}")
+    print(f"page for {code.name} ({', '.join(entries)}) with {name} written to {out}")
 
 
 def main():
@@ -229,7 +251,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True, help="the page directory (recreated)")
     parser.add_argument("--main", help="the entry started by default (default: main.py, else the first .py)")
     parser.add_argument("--praylib", type=Path,
-                        help="a local praylib package (.tar.bz2 / .conda, or a rattler-build output dir); "
+                        help="a local praylib: a package (.tar.bz2 / .conda), a rattler-build output dir, "
+                        "or the cmake build dir of pixi run wasm (build/wasm32); "
                         "default: the newest from emscripten-forge")
     parser.add_argument("--packages", nargs="*", default=[],
                         help="more emscripten-forge packages, e.g. scipy (pinned with their dependencies at build time)")

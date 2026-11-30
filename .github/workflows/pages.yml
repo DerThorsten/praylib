@@ -35,7 +35,7 @@ jobs:
           cache: false
           environments: default web-test
       - run: pixi run emscripten wasm32
-      - run: pixi run pages
+      - run: pixi run pages emscripten_forge/output
       - run: pixi run -e web-test web-test
       - uses: actions/upload-artifact@v4
         if: always()

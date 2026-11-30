@@ -138,19 +138,29 @@ function saveEdits(edits) {
   try { localStorage.setItem(EDITS_KEY, JSON.stringify(edits)); } catch (e) { /* not kept */ }
 }
 
-/** the code pane for the file `path`; call after python started, before the example */
-export function setupEditor(pyjs, path) {
+/** the code pane; call after python started. load(path) before each example starts */
+export function setupEditor(pyjs) {
   const fs = pyjs.FS;
-  const entry = path.split("/").pop();
-  const original = fs.readFile(path, { encoding: "utf8" });
-  let saved = original; // the text in the file system
+  let path, entry, original, saved; // the file shown, its original, the text in the file system
   let editor = null;
+  const originals = {}; // path: the original text (before kept edits were written)
 
-  // an edit run on an earlier visit (on this very original): into the file system
-  const edit = loadEdits()[path];
-  if (edit && edit.original === original) {
-    fs.writeFile(path, edit.text);
-    saved = edit.text;
+  /** show the file `path` (an edit run on an earlier visit, on this very original:
+   * into the file system first) */
+  function load(newPath) {
+    path = newPath;
+    entry = path.split("/").pop();
+    originals[path] ??= fs.readFile(path, { encoding: "utf8" });
+    original = originals[path];
+    saved = fs.readFile(path, { encoding: "utf8" });
+    const edit = loadEdits()[path];
+    if (edit && edit.original === original && saved === original) {
+      fs.writeFile(path, edit.text);
+      saved = edit.text;
+    }
+    if (editor) editor.set(saved);
+    showError(null);
+    updateLabel();
   }
 
   function keepEdit(text) {
@@ -167,6 +177,7 @@ export function setupEditor(pyjs, path) {
   }
 
   function updateLabel() {
+    if (!path) return;
     const text = editor ? editor.get() : saved;
     $("code-file").textContent = entry + (text !== original ? " ●" : "");
   }
@@ -224,6 +235,7 @@ export function setupEditor(pyjs, path) {
   globalThis.praylibError = (text) => showError(text); // errors in a frame (praylib.main_loop)
 
   return {
+    load,
     showError,
     // fetch monaco in the background: the first open is instant
     preload: () => (window.requestIdleCallback ?? ((fn) => setTimeout(fn, 1000)))(() => loadMonaco()),

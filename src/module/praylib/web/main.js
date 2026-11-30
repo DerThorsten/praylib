@@ -1,48 +1,87 @@
 // Starts a praylib program with pyjs. config.json is written by praylib.deploy.
-// ?main=<file>.py selects the entry (one of config.entries); the gallery on the left
-// lists the entries by category (the name's prefix: core_..., shapes_...).
+// ?main=<file>.py selects the entry (one of config.entries). The gallery on the left
+// is a tree of the entries (category = the name's first word, a sub-folder for a
+// next word shared by several: core > input > keys). Switching entries (gallery,
+// ◀ ↻ ▶, Alt+P / Alt+R / Alt+N, back / forward) happens in the running page: only
+// the archives the entry still needs are fetched.
 
 import { setupEditor } from "./editor.js";
 
-const statusEl = document.getElementById("status");
+const $ = (id) => document.getElementById(id);
 const CATEGORY_ORDER = ["praylib", "core", "shapes", "textures", "text", "models", "shaders", "audio"];
+const TITLE = document.title;
 
 function status(text, isError = false) {
-  statusEl.textContent = text;
-  statusEl.classList.toggle("error", isError);
+  $("status").textContent = text;
+  $("status").classList.toggle("error", isError);
 }
 
-/** the gallery: the entries grouped by category (only with more than one entry) */
-function showGallery(entries, current) {
+/** the gallery: a tree of the entries (only with more than one entry); select(entry)
+ * on a click */
+function buildGallery(entries, select) {
+  const nav = $("gallery");
   if (entries.length < 2) return;
-  const groups = new Map();
+  const categories = new Map();
   for (const entry of entries) {
-    const name = entry.replace(/\.py$/, "");
-    const cut = name.indexOf("_");
-    const category = cut > 0 ? name.slice(0, cut) : "examples";
-    if (!groups.has(category)) groups.set(category, []);
-    groups.get(category).push({ entry, label: (cut > 0 ? name.slice(cut + 1) : name).replaceAll("_", " ") });
+    const words = entry.replace(/\.py$/, "").split("_");
+    const category = words.length > 1 ? words.shift() : "examples";
+    if (!categories.has(category)) categories.set(category, []);
+    categories.get(category).push({ entry, words });
   }
   const rank = (c) => (CATEGORY_ORDER.includes(c) ? CATEGORY_ORDER.indexOf(c) : CATEGORY_ORDER.length);
-  const nav = document.getElementById("gallery");
-  for (const category of [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))) {
-    const heading = document.createElement("h2");
-    heading.textContent = category;
-    nav.append(heading);
-    for (const { entry, label } of groups.get(category)) {
-      const link = document.createElement("a");
-      link.href = `?main=${encodeURIComponent(entry)}`;
-      link.textContent = label;
-      link.title = entry;
-      link.classList.toggle("current", entry === current);
-      nav.append(link);
+
+  const link = (entry, label) => {
+    const a = document.createElement("a");
+    a.href = `?main=${encodeURIComponent(entry)}`;
+    a.textContent = label;
+    a.title = entry;
+    a.dataset.entry = entry;
+    a.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return; // (a new tab)
+      e.preventDefault();
+      select(entry);
+    });
+    return a;
+  };
+  const folder = (name, parent) => {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = name;
+    details.append(summary);
+    parent.append(details);
+    return details;
+  };
+
+  for (const category of [...categories.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))) {
+    const items = categories.get(category);
+    const node = folder(category, nav);
+    node.classList.add("category");
+    // a sub-folder for a first word shared by 2+ entries (that have more words)
+    const counts = {};
+    for (const { words } of items) if (words.length > 1) counts[words[0]] = (counts[words[0]] ?? 0) + 1;
+    const children = new Map(); // name: an entry, or a list of them (a sub-folder)
+    for (const item of items) {
+      if (counts[item.words[0]] > 1 && item.words.length > 1) {
+        const key = `${item.words[0]}/`;
+        if (!children.has(key)) children.set(key, []);
+        children.get(key).push(item);
+      } else {
+        children.set(item.words.join(" "), item);
+      }
+    }
+    for (const [name, child] of [...children].sort(([a], [b]) => a.localeCompare(b))) {
+      if (Array.isArray(child)) {
+        const sub = folder(name.slice(0, -1), node);
+        for (const { entry, words } of child) sub.append(link(entry, words.slice(1).join(" ")));
+      } else {
+        node.append(link(child.entry, name));
+      }
     }
   }
   nav.hidden = false;
-  nav.querySelector("a.current")?.scrollIntoView({ block: "center" });
 
   // narrow screens: the gallery is an overlay, opened by the Examples button
-  const toggle = document.getElementById("gallery-toggle");
+  const toggle = $("gallery-toggle");
   toggle.hidden = false;
   toggle.addEventListener("click", () => {
     const open = document.body.classList.toggle("gallery-open");
@@ -51,12 +90,25 @@ function showGallery(entries, current) {
   });
 }
 
+/** the current entry in the gallery: highlighted, its folders open, in view */
+function markCurrent(entry) {
+  const nav = $("gallery");
+  for (const a of nav.querySelectorAll("a")) a.classList.toggle("current", a.dataset.entry === entry);
+  const current = nav.querySelector("a.current");
+  for (let node = current?.parentElement; node && node !== nav; node = node.parentElement) {
+    if (node.tagName === "DETAILS") node.open = true;
+  }
+  current?.scrollIntoView({ block: "nearest" });
+}
+
 /** python: the code dir is unpacked at /app (working dir, on sys.path);
- * _praylib_run(entry) (re)starts an entry: a running one is stopped first */
+ * _praylib_run(entry) (re)starts an entry: a running one is stopped first (its
+ * window, its audio) */
 const SETUP = `
 import os, runpy, sys, warnings
 import pyjs
 import praylib
+import praylib.raylib
 sys.path.insert(0, "/app")
 os.chdir("/app")
 pyjs.set_canvas(pyjs.js.document.getElementById("canvas"))
@@ -67,6 +119,10 @@ def _praylib_run(entry):
             warnings.simplefilter("ignore")
             pyjs.cancel_main_loop()
         praylib.close_window()
+    praylib.raylib._clear_audio_callbacks()
+    if praylib.is_audio_device_ready():
+        praylib.close_audio_device()
+    os.chdir("/app")
     sys.argv = [entry]
     sys.modules.pop(entry.removesuffix(".py"), None)
     runpy.run_path(entry, run_name="__main__")
@@ -75,41 +131,100 @@ def _praylib_run(entry):
 async function main() {
   const config = await (await fetch("config.json", { cache: "no-cache" })).json();
   const absolute = (url) => new URL(url, location.href).href;
-  const requested = new URLSearchParams(location.search).get("main");
-  const entry = config.entries.includes(requested) ? requested : config.main;
-  showGallery(config.entries, entry);
-  document.title = `${entry.replace(/\.py$/, "")} - ${document.title}`;
+  const entryOf = () => {
+    const requested = new URLSearchParams(location.search).get("main");
+    return config.entries.includes(requested) ? requested : config.main;
+  };
+  // resources/<p>/ archives for every prefix p of an entry's name at a "_"
+  // (models_loading.py: resources/models/, resources/models_loading/)
+  const archivesOf = (entry) => {
+    const parts = entry.replace(/\.py$/, "").split("_");
+    return parts.map((_, i) => config.prefix_archives?.[parts.slice(0, i + 1).join("_")]).filter(Boolean);
+  };
+  const toArchive = ({ url, path }) => ({ url: absolute(url), path, cache: true });
+
+  let pyjs = null;
+  let editor = null;
+  let current = null;
+  const unpacked = new Set(); // archive urls in the file system
+  let queue = Promise.resolve(); // starts, one after the other
+
+  /** (re)start `entry` in the running page; push: a new history entry */
+  function start(entry, push = true) {
+    document.body.classList.remove("gallery-open");
+    $("gallery-toggle").classList.remove("active");
+    if (push && entry !== current) history.pushState(null, "", `?main=${encodeURIComponent(entry)}`);
+    current = entry;
+    markCurrent(entry);
+    document.title = `${entry.replace(/\.py$/, "")} - ${TITLE}`;
+    queue = queue.then(async () => {
+      if (!pyjs || entry !== current) return; // (a later one was selected meanwhile)
+      for (const archive of archivesOf(entry).filter((a) => !unpacked.has(a.url))) {
+        status(`loading ${archive.url}…`);
+        await pyjs.unpackArchive(toArchive(archive));
+        unpacked.add(archive.url);
+      }
+      editor.load(`/app/${entry}`);
+      status(`starting ${entry}…`);
+      try {
+        await pyjs.runPythonAsync(`_praylib_run(${JSON.stringify(entry)})`);
+        status("");
+      } catch (e) {
+        editor.showError(String(e?.message ?? e));
+        status("the example raised an error, see the code pane", true);
+        console.error(e);
+      }
+      console.info("praylib running:", entry);
+      $("canvas").focus({ preventScroll: true }); // keys go to the example
+    });
+    return queue;
+  }
+
+  /** the entry `step` places after the current one, in gallery order */
+  function neighbour(step) {
+    const order = [...$("gallery").querySelectorAll("a")].map((a) => a.dataset.entry);
+    const list = order.length ? order : config.entries;
+    return list[(list.indexOf(current) + step + list.length) % list.length];
+  }
+
+  buildGallery(config.entries, (entry) => start(entry));
+  const first = entryOf();
+  current = first;
+  markCurrent(first);
+  document.title = `${first.replace(/\.py$/, "")} - ${TITLE}`;
 
   status("loading python…");
   const { initializePyjsRuntime } = await import(absolute(config.pyjs));
-  // the code, and only this entry's resources: resources/<p>/ for every prefix p of
-  // its name at a "_" (models_loading.py: resources/models/, resources/models_loading/)
-  const parts = entry.replace(/\.py$/, "").split("_");
-  const own = parts.map((_, i) => config.prefix_archives?.[parts.slice(0, i + 1).join("_")]).filter(Boolean);
-  const archives = [...config.archives, ...own];
+  const own = archivesOf(first);
   const options = {
     urls: config.urls.map(absolute),
-    archives: archives.map(({ url, path }) => ({ url: absolute(url), path, cache: true })),
+    archives: [...config.archives, ...own].map(toArchive),
     onProgress: ({ item, phase }) => status(`${phase} ${item.split("/").pop()}…`),
   };
   if (config.packages.length) options.packages = config.packages;
-  const pyjs = await initializePyjsRuntime(options);
+  pyjs = await initializePyjsRuntime(options);
   globalThis.pyjs = pyjs; // for the browser console
+  for (const archive of own) unpacked.add(archive.url);
 
-  const editor = setupEditor(pyjs, `/app/${entry}`); // (writes edits kept from earlier visits)
-  status(`starting ${entry}…`);
+  editor = setupEditor(pyjs);
   await pyjs.runPythonAsync(SETUP);
-  try {
-    await pyjs.runPythonAsync(`_praylib_run(${JSON.stringify(entry)})`);
-    status("");
-  } catch (e) {
-    editor.showError(String(e?.message ?? e));
-    status("the example raised an error, see the code pane", true);
-    console.error(e);
-  }
-  console.info("praylib running:", entry);
+  await start(first, false);
   await pyjs.saveBytecode(); // faster start on the next visit
   editor.preload();
+
+  // previous / restart / next: buttons, Alt+P / Alt+R / Alt+N, back / forward
+  if (config.entries.length > 1) $("nav").hidden = false;
+  $("prev").addEventListener("click", () => start(neighbour(-1)));
+  $("next").addEventListener("click", () => start(neighbour(1)));
+  $("restart").addEventListener("click", () => start(current));
+  window.addEventListener("keydown", (e) => {
+    const action = e.altKey && !e.ctrlKey && !e.metaKey && { KeyP: -1, KeyN: 1, KeyR: 0 }[e.code];
+    if (action === undefined || action === false) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    start(action ? neighbour(action) : current);
+  }, true);
+  window.addEventListener("popstate", () => start(entryOf(), false));
 }
 
 // disable_cursor(): browsers grant the pointer lock only after a user gesture (raylib
