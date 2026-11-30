@@ -20,6 +20,9 @@ jobs:
         with:
           cache: false  # no pixi.lock in the repo
       - run: pixi run test
+      # the committed generated bindings match the generator and api/*.json
+      - run: pixi run generate
+      - run: git diff --exit-code
 
   # the emscripten-forge package of this commit, the demos page built with it,
   # every demo loaded in headless chromium

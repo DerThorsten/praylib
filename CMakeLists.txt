@@ -24,7 +24,15 @@ if(FETCH_RAYLIB)
         GIT_SHALLOW TRUE
         GIT_PROGRESS TRUE
     )
-    FetchContent_MakeAvailable(raylib)
+    # raygui: a single header (SOURCE_SUBDIR: nothing to add_subdirectory)
+    FetchContent_Declare(
+        raygui
+        GIT_REPOSITORY "https://github.com/raysan5/raygui.git"
+        GIT_TAG "5.0"
+        GIT_SHALLOW TRUE
+        SOURCE_SUBDIR none
+    )
+    FetchContent_MakeAvailable(raylib raygui)
 elseif(NOT EMSCRIPTEN)
     find_package(raylib REQUIRED)
 endif()
@@ -38,13 +46,14 @@ find_package(nanobind CONFIG REQUIRED)
 
 set(PY_SOURCES
     src/main.cpp
-    src/raylib/export_raylib.cpp
-    src/raylib/export_rcore.cpp
-    src/raylib/export_rshapes.cpp
-    src/raylib/export_rtext.cpp
-    src/raylib/export_structs.cpp
-    src/raylib/export_constants.cpp
-    src/raylib/export_rtexture.cpp
+    # scripts/generate_bindings.py
+    src/generated/raylib.cpp
+    src/generated/raymath.cpp
+    src/generated/rlgl.cpp
+    src/generated/raygui.cpp
+    src/manual/raylib.cpp
+    src/manual/raygui.cpp
+    src/raygui_impl.c
 )
 
 if(EMSCRIPTEN)
@@ -52,12 +61,17 @@ if(EMSCRIPTEN)
     # NOSTRIP: stripping removes the dylink section
     nanobind_add_module(_praylib NOSTRIP ${PY_SOURCES} src/web_gl_guard.c)
     target_compile_definitions(_praylib PRIVATE PLATFORM_WEB)
-    target_link_options(_praylib PRIVATE "SHELL: -sSIDE_MODULE=1")
+    # -Bsymbolic: our nanobind binds to itself, not to the (other) nanobind
+    # the pyjs runtime exports
+    target_link_options(_praylib PRIVATE "SHELL: -sSIDE_MODULE=1" "-Wl,-Bsymbolic")
     target_link_libraries(_praylib PRIVATE $ENV{PREFIX}/lib/libraylib.a)
     target_include_directories(_praylib PRIVATE $ENV{PREFIX}/include)
 else()
     nanobind_add_module(_praylib STABLE_ABI ${PY_SOURCES})
     target_link_libraries(_praylib PRIVATE raylib)
+    if(FETCH_RAYLIB)
+        target_include_directories(_praylib PRIVATE ${raygui_SOURCE_DIR}/src)
+    endif()
 endif()
 target_include_directories(_praylib PRIVATE ${CMAKE_SOURCE_DIR}/src/)
 
