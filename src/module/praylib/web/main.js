@@ -40,6 +40,15 @@ function showGallery(entries, current) {
   }
   nav.hidden = false;
   nav.querySelector("a.current")?.scrollIntoView({ block: "center" });
+
+  // narrow screens: the gallery is an overlay, opened by the Examples button
+  const toggle = document.getElementById("gallery-toggle");
+  toggle.hidden = false;
+  toggle.addEventListener("click", () => {
+    const open = document.body.classList.toggle("gallery-open");
+    toggle.classList.toggle("active", open);
+    if (open) nav.querySelector("a.current")?.scrollIntoView({ block: "center" });
+  });
 }
 
 /** python: the code dir is unpacked at /app (working dir, on sys.path);
