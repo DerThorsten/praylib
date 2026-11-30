@@ -46,6 +46,18 @@ html_title = "praylib"
 html_static_path = ["_static"]
 html_js_files = [("runnable.js", {"type": "module"})]
 html_css_files = ["runnable.css"]
+# the examples page in the sidebar, under the search (_templates/sidebar/examples.html)
+templates_path = ["_templates"]
+html_sidebars = {
+    "**": [
+        "sidebar/brand.html",
+        "sidebar/search.html",
+        "sidebar/examples.html",
+        "sidebar/scroll-start.html",
+        "sidebar/navigation.html",
+        "sidebar/scroll-end.html",
+    ]
+}
 pygments_style = "monokai"
 pygments_dark_style = "monokai"
 
