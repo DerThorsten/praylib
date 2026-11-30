@@ -1,5 +1,8 @@
 # praylib
 
+[![CI](https://github.com/DerThorsten/praylib/actions/workflows/pages.yml/badge.svg)](https://github.com/DerThorsten/praylib/actions/workflows/pages.yml)
+[![docs](https://img.shields.io/badge/docs-online-a6e22e)](https://derthorsten.github.io/praylib/docs/)
+
 Python bindings for [raylib](https://www.raylib.com) 6.2 (with raygui, raymath,
 rlgl), natively and in the browser.
 
