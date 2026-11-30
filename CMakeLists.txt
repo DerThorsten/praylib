@@ -33,6 +33,9 @@ if(FETCH_RAYLIB)
         SOURCE_SUBDIR none
     )
     FetchContent_MakeAvailable(raylib raygui)
+    # HDR images (.hdr, float data): off in raylib's config.h, on as in the
+    # emscripten-forge raylib-static
+    target_compile_definitions(raylib PRIVATE SUPPORT_FILEFORMAT_HDR=1)
 elseif(NOT EMSCRIPTEN)
     find_package(raylib REQUIRED)
 endif()

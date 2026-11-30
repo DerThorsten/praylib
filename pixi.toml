@@ -21,6 +21,10 @@ python = "3.14.*"  # the python of emscripten-forge/6x
 numpy = "*"
 # tests
 pytest = "*"
+# docs
+sphinx = "*"
+myst-parser = "*"
+furo = "*"
 # emscripten-forge package
 rattler-build = "*"
 curl = "*"
@@ -96,6 +100,12 @@ cmd = "python {{ name }}.py"
 cwd = "examples"
 args = [{ arg = "name", default = "praylib_hello_world" }]
 env = { PYTHONPATH = "../src/module" }
+depends-on = ["build"]
+
+[tasks.docs]
+description = "The docs (sphinx; API reference from the in-place build): docs [out dir], default build/docs"
+cmd = "sphinx-build -b html docs {{ out }}"
+args = [{ arg = "out", default = "build/docs" }]
 depends-on = ["build"]
 
 # the wasm build without a recipe: incremental (cmake + ninja in build/wasm32)

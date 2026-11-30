@@ -133,6 +133,15 @@ def test_animation_poses():
     pr.unload_model_animations(anims)
 
 
+def test_hdr_images():
+    # a 1x1 Radiance image, RGBE (128, 64, 32, 129) = (1.0, 0.5, 0.25)
+    data = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n\x80\x40\x20\x81"
+    image = pr.load_image_from_memory(".hdr", data)
+    assert (image.width, image.height) == (1, 1)
+    assert image.format == pr.PIXELFORMAT_UNCOMPRESSED_R32G32B32
+    assert pr.image_data(image).view(np.float32).ravel().tolist() == [1.0, 0.5, 0.25]
+
+
 def test_matrix_rows_are_field_order():
     # model.bone_matrices rows (16 floats, memory order) take list(matrix)
     m = pr.Matrix(*range(16))

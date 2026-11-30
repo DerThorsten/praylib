@@ -37,6 +37,8 @@ jobs:
       - run: pixi run emscripten wasm32
       - run: pixi run pages emscripten_forge/output
       - run: pixi run -e web-test web-test
+      # the docs next to the examples (<pages url>/docs/)
+      - run: pixi run docs build/pages/docs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
