@@ -39,3 +39,34 @@ cmd = "bash scripts/build_emscripten_forge_pkg.sh"
 description = "Run the tests (in-place build)"
 cmd = "python -m pytest tests"
 depends-on = ["build"]
+
+[tasks.demo]
+description = "Run a demo natively: demo [hello_world|mouse_trail]"
+cmd = "python {{ name }}.py"
+cwd = "demos"
+args = [{ arg = "name", default = "hello_world" }]
+env = { PYTHONPATH = "../src/module" }
+depends-on = ["build"]
+
+# deploy.py runs without praylib built (standard library only)
+[tasks.pages]
+description = "The demos page (build/pages), praylib from emscripten_forge/output (pixi run emscripten)"
+cmd = "python src/module/praylib/deploy.py demos --out build/pages --main hello_world.py --praylib emscripten_forge/output --cache build/cache --title 'praylib demos'"
+
+[tasks.serve]
+description = "Serve build/pages on http://localhost:8000"
+cmd = "python -m http.server -d build/pages 8000"
+
+# the demos page in headless chromium (playwright; its browser lives in .pixi)
+[feature.web-test.dependencies]
+playwright-python = "*"
+
+[feature.web-test.activation.env]
+PLAYWRIGHT_BROWSERS_PATH = "$PIXI_PROJECT_ROOT/.pixi/ms-playwright"
+
+[feature.web-test.tasks.web-test]
+description = "Load every demo of build/pages in headless chromium, fail on errors (screenshots: build/screenshots)"
+cmd = "playwright install chromium && python scripts/test_page.py build/pages --screenshots build/screenshots"
+
+[environments]
+web-test = ["web-test"]

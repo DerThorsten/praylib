@@ -1,5 +1,4 @@
 import praylib as pray
-import numpy as np
 from pathlib import Path
 import itertools
 

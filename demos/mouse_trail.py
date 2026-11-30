@@ -1,5 +1,4 @@
 import praylib as pray
-import numpy as np
 import itertools
 
 win_size = (800, 600)
