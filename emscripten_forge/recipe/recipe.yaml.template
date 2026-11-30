@@ -33,7 +33,7 @@ outputs:
     - cmake >=4.0
     - ninja
     - numpy
-    - nanobind <2.10.2
+    - nanobind
     - scikit-build-core
     - python
     - pip
@@ -42,6 +42,8 @@ outputs:
     - numpy
     # (variant.yaml still pins 5.5)
     - raylib-static >=6.2
+    # header only, compiled into praylib
+    - raygui >=5.0
     run:
     - numpy
     - python

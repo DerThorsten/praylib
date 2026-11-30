@@ -35,6 +35,15 @@ depends-on = ["configure"]
 description = "Build the emscripten-forge package (emscripten-forge/6x): emscripten [wasm32|wasm64] [rattler-build args]"
 cmd = "bash scripts/build_emscripten_forge_pkg.sh"
 
+[tasks.generate]
+description = "Generate the bindings (src/generated, praylib/_api.py, praylib/_colors.py) from api/*.json"
+cmd = "python scripts/generate_bindings.py"
+
+[tasks.update-api]
+description = "Rewrite api/*.json with raylib's parser from the fetched raylib / raygui (after a version bump)"
+cmd = "bash scripts/update_api.sh"
+depends-on = ["configure"]
+
 [tasks.test]
 description = "Run the tests (in-place build)"
 cmd = "python -m pytest tests"
