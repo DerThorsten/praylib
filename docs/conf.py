@@ -41,7 +41,11 @@ def setup(app):
 # light and dark mode alike
 html_theme = "furo"
 html_title = "praylib"
-html_static_path = []
+# runnable snippets (code blocks with :class: praylib-run): run in the docs page by
+# pyjs, with praylib from the examples page the docs are part of (<docs>/../)
+html_static_path = ["_static"]
+html_js_files = [("runnable.js", {"type": "module"})]
+html_css_files = ["runnable.css"]
 pygments_style = "monokai"
 pygments_dark_style = "monokai"
 

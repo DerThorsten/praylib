@@ -1,9 +1,12 @@
 # praylib
 
 Python bindings for [raylib](https://www.raylib.com) 6.2, with raygui, raymath, rlgl
-and rcamera, that run **natively and in the browser**.
+and rcamera, that run **natively and in the browser**. Press **▶ Run** to run it
+right here (edit the code first if you like):
 
-```python
+```{code-block} python
+:class: praylib-run
+
 import praylib as pr
 
 pr.init_window(800, 450, "hello praylib")
@@ -26,11 +29,9 @@ command turns a folder of praylib code into a page you can put on GitHub Pages
 
 :::{tip}
 **See it running:** all of raylib's examples, ported to Python, run in your
-browser at <https://derthorsten.github.io/praylib/>. Pick one in the gallery,
+browser on <a href="../">the examples page</a>. Pick one in the gallery,
 open the **Code** pane, change it and press **Run**.
 :::
-
-These docs: <https://derthorsten.github.io/praylib/docs/>.
 
 ## Highlights
 

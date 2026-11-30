@@ -5,7 +5,7 @@ server-side code, so any static host works (GitHub Pages, Netlify, an S3 bucket,
 `python -m http.server`). Your Python runs in the browser on
 [pyjs](https://github.com/emscripten-forge/pyjs), drawing with WebGL2.
 
-The [praylib examples](https://derthorsten.github.io/praylib/) are such a page.
+The <a href="../">praylib examples</a> are such a page (these docs are part of it).
 
 ## 1. Write the game for the browser
 

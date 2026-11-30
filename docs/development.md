@@ -16,6 +16,11 @@ Everything runs through [pixi](https://pixi.sh) tasks (`pixi task list`):
 | `pixi run emscripten wasm32` | the emscripten-forge conda package, with its tests |
 | `pixi run docs [out]` | these docs (`build/docs`) |
 
+The docs are part of the examples page (`<page>/docs/`): their links to the
+examples point one level up, and the **▶ Run** buttons load pyjs, praylib and
+numpy from there (into the docs page itself). `pixi run web-dev` builds both;
+open <http://localhost:8000/docs/>.
+
 ## How the bindings are made
 
 `scripts/generate_bindings.py` reads raylib's API description (`api/*.json`,

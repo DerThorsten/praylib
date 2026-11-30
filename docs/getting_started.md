@@ -1,8 +1,13 @@
 # Getting started
 
+The snippets with a **▶ Run** button run in your browser, right below them. The
+code boxes are editable: change something and run it again (Ctrl/Cmd+Enter).
+
 ## A first program
 
-```python
+```{code-block} python
+:class: praylib-run
+
 import praylib as pr
 
 pr.init_window(800, 450, "bouncing ball")
@@ -16,10 +21,11 @@ def frame(dt):
     # update
     position.x += speed.x * dt
     position.y += speed.y * dt
-    if not 20 < position.x < pr.get_screen_width() - 20:
-        speed.x *= -1
-    if not 20 < position.y < pr.get_screen_height() - 20:
-        speed.y *= -1
+    # bounce off the walls
+    if position.x < 20 or position.x > pr.get_screen_width() - 20:
+        speed.x = abs(speed.x) if position.x < 20 else -abs(speed.x)
+    if position.y < 20 or position.y > pr.get_screen_height() - 20:
+        speed.y = abs(speed.y) if position.y < 20 else -abs(speed.y)
 
     # draw
     pr.begin_drawing()
@@ -31,6 +37,8 @@ def frame(dt):
 
 pr.set_main_loop_callback(frame)
 ```
+
+Natively, save it as `ball.py` and run `python ball.py` (see {doc}`installation`).
 
 ## The main loop
 
@@ -47,15 +55,49 @@ a small class or a dataclass.
 
 Writing your program this way is all it takes to run it on the web as well.
 
-## Drawing with context managers
+## Input, a camera and context managers
 
-`begin_*` / `end_*` pairs have context managers:
+`begin_*` / `end_*` pairs have context managers (`drawing_ctx`, `mode_2d_ctx`,
+`shader_ctx`). Move the square with the arrow keys (click the canvas first),
+zoom with the mouse wheel:
 
-```python
-with pr.drawing_ctx():
-    pr.clear_background(pr.RAYWHITE)
-    with pr.mode_2d_ctx(camera):
-        pr.draw_rectangle(0, 0, 100, 100, pr.RED)
+```{code-block} python
+:class: praylib-run
+
+import praylib as pr
+
+pr.init_window(800, 450, "camera")
+pr.set_target_fps(60)
+
+player = pr.Rectangle(380, 205, 40, 40)
+camera = pr.Camera2D(offset=(400, 225), target=(400, 225), rotation=0, zoom=1)
+
+
+def frame(dt):
+    speed = 200 * dt
+    if pr.is_key_down(pr.KEY_RIGHT):
+        player.x += speed
+    if pr.is_key_down(pr.KEY_LEFT):
+        player.x -= speed
+    if pr.is_key_down(pr.KEY_DOWN):
+        player.y += speed
+    if pr.is_key_down(pr.KEY_UP):
+        player.y -= speed
+    camera.target = (player.x + 20, player.y + 20)
+    camera.zoom = min(max(camera.zoom + pr.get_mouse_wheel_move() * 0.1, 0.2), 4)
+
+    with pr.drawing_ctx():
+        pr.clear_background(pr.RAYWHITE)
+        with pr.mode_2d_ctx(camera):
+            for x in range(-1000, 1800, 100):
+                pr.draw_line(x, -1000, x, 1450, pr.LIGHTGRAY)
+            for y in range(-1000, 1450, 100):
+                pr.draw_line(-1000, y, 1800, y, pr.LIGHTGRAY)
+            pr.draw_rectangle_rec(player, pr.RED)
+        pr.draw_text("arrow keys: move, wheel: zoom", 10, 10, 20, pr.DARKGRAY)
+
+
+pr.set_main_loop_callback(frame)
 ```
 
 ## Native or browser?

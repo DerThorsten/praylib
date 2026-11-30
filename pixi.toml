@@ -143,9 +143,12 @@ cmd = "python -m http.server -d build/pages {{ port }}"
 args = [{ arg = "port", default = "8000" }]
 
 [tasks.web-dev]
-description = "Everything for the browser: the wasm build (incremental), the examples page, served on http://localhost:8000 (web-dev <port> for another port)"
+description = "Everything for the browser: the wasm build (incremental), the examples page with the docs (/docs/), served on http://localhost:8000 (web-dev <port> for another port)"
 args = [{ arg = "port", default = "8000" }]
-depends-on = [{ task = "wasm", environment = "wasm" }, "pages", { task = "serve", args = ["{{ port }}"] }]
+depends-on = [
+    { task = "wasm", environment = "wasm" }, "pages", { task = "docs", args = ["build/pages/docs"] },
+    { task = "serve", args = ["{{ port }}"] },
+]
 
 # the demos page in headless chromium (playwright; its browser lives in .pixi)
 [feature.web-test]

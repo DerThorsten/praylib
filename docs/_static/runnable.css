@@ -1,0 +1,17 @@
+/* the run bar, status and canvas of runnable snippets (runnable.js), Monokai */
+.praylib-run-bar { display: flex; gap: 6px; margin: -0.6em 0 1em; }
+.praylib-run-bar button {
+  background: #3e3d32; color: #f8f8f2; border: 1px solid #49483e; border-radius: 4px;
+  padding: 3px 12px; font: inherit; font-size: 0.9em; cursor: pointer;
+}
+.praylib-run-bar button:first-child { color: #a6e22e; }
+.praylib-run-bar button:hover:not(:disabled) { border-color: #a6e22e; }
+.praylib-run-bar button:disabled { opacity: 0.5; cursor: default; }
+.praylib-run-bar button[hidden], .praylib-run-status[hidden], .praylib-run-canvas[hidden] { display: none; }
+.praylib-editable:focus { outline: 1px solid #a6e22e; }
+.praylib-run-status { margin: 0 0 0.8em; padding: 6px 8px; color: #75715e; background: #1e1f1c;
+                      white-space: pre-wrap; font-size: 0.85em; }
+.praylib-run-status.error { color: #f92672; }
+/* scaled to the text width (input stays right: GLFW maps positions to the CSS size) */
+.praylib-run-canvas { display: block; max-width: 100%; height: auto; margin: 0 0 1.5em;
+                      outline: none; touch-action: none; }

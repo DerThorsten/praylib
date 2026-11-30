@@ -1,6 +1,6 @@
 # Examples
 
-**Live:** <https://derthorsten.github.io/praylib/> runs every example in your
+**Live:** <a href="../">the examples page</a> runs every example in your
 browser, with the code next to it to change and re-run.
 
 All of [raylib's examples](https://www.raylib.com/examples.html) are ported, in
@@ -26,7 +26,7 @@ pixi run example shapes_bouncing_ball
 Build the examples page yourself (the page from {doc}`web`):
 
 ```bash
-pixi run web-dev          # wasm build, page, server on http://localhost:8000
+pixi run web-dev          # wasm build, page + docs, server on http://localhost:8000
 ```
 
 A few examples differ from C where a platform lacks something:
