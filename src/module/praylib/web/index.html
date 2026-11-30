@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>__TITLE__</title>
+  <style>
+    body { margin: 0; background: #181818; color: #ddd; font-family: system-ui, sans-serif;
+           display: flex; flex-direction: column; align-items: center; }
+    nav { display: flex; flex-wrap: wrap; gap: 16px; padding: 10px; }
+    nav a { color: #8cf; }
+    nav a.current { color: #fff; font-weight: bold; text-decoration: none; }
+    canvas { display: block; outline: none; }
+    #status { padding: 10px; min-height: 1.2em; }
+    #status.error { color: #f66; white-space: pre-wrap; font-family: monospace; }
+  </style>
+</head>
+<body>
+  <nav id="entries" hidden></nav>
+  <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+  <div id="status">loading…</div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
