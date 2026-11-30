@@ -5,6 +5,10 @@
 
 The whole code directory is shipped (assets too) and is the working directory in
 the browser. Every top-level .py file is an entry, chosen with ?main=<file>.py.
+A folder resources/<prefix>/ is downloaded, right before an entry starts, only by
+the entries named <prefix>.py or <prefix>_*.py: models_loading.py gets
+resources/models/ (shared) and resources/models_loading/ (its own); a gallery of
+many programs stays light.
 The page needs no server-side setup: pyjs comes from npm (copied into the page),
 praylib from emscripten-forge (or a local build with --praylib).
 
@@ -183,17 +187,35 @@ def build(code, out, main=None, praylib=None, packages=(), title="praylib", cach
     (out / url).write_bytes(data)
     urls = [url, *dependencies([*_depends(package), *packages], channel)]
 
-    with _tar_gz(out / "app.tar.gz") as tar:
-        tar.add(code, arcname=".", filter=_normalized)
-    data = (out / "app.tar.gz").read_bytes()
-    archive = f"app-{content_hash(data)}.tar.gz"
-    (out / "app.tar.gz").rename(out / archive)
+    # resources/<prefix>/ folders: an archive each, downloaded (before the start) only
+    # by the entries whose name starts with <prefix> (at a "_"): models_loading.py gets
+    # resources/models/ and resources/models_loading/. A gallery of many programs:
+    # each downloads its own assets only.
+    prefixes = {"_".join(e[:-3].split("_")[:i]) for e in entries for i in range(1, e.count("_") + 2)}
+    resources = code / "resources"
+    own = sorted(d for d in resources.iterdir() if d.is_dir() and d.name in prefixes) if resources.is_dir() else []
+
+    def without_own(info):
+        if any(info.name == f"./resources/{d.name}" for d in own):
+            return None
+        return _normalized(info)
+
+    def pack(name, source, arcname, path, filter):
+        with _tar_gz(out / f"{name}.tar.gz") as tar:
+            tar.add(source, arcname=arcname, filter=filter)
+        data = (out / f"{name}.tar.gz").read_bytes()
+        url = f"{name}-{content_hash(data)}.tar.gz"
+        (out / f"{name}.tar.gz").rename(out / url)
+        return {"url": url, "path": path, "size": len(data)}
 
     config = {
         "pyjs": pyjs_url,
         "urls": urls,
         "packages": [],  # (all pinned: no solver in the browser)
-        "archives": [{"url": archive, "path": "/app", "size": len(data)}],
+        "archives": [pack("app", code, ".", "/app", without_own)],
+        "prefix_archives": {
+            d.name: pack(f"resources-{d.name}", d, ".", f"/app/resources/{d.name}", _normalized) for d in own
+        },
         "main": main,
         "entries": entries,
     }

@@ -82,9 +82,14 @@ async function main() {
 
   status("loading python…");
   const { initializePyjsRuntime } = await import(absolute(config.pyjs));
+  // the code, and only this entry's resources: resources/<p>/ for every prefix p of
+  // its name at a "_" (models_loading.py: resources/models/, resources/models_loading/)
+  const parts = entry.replace(/\.py$/, "").split("_");
+  const own = parts.map((_, i) => config.prefix_archives?.[parts.slice(0, i + 1).join("_")]).filter(Boolean);
+  const archives = [...config.archives, ...own];
   const options = {
     urls: config.urls.map(absolute),
-    archives: config.archives.map(({ url, path }) => ({ url: absolute(url), path, cache: true })),
+    archives: archives.map(({ url, path }) => ({ url: absolute(url), path, cache: true })),
     onProgress: ({ item, phase }) => status(`${phase} ${item.split("/").pop()}…`),
   };
   if (config.packages.length) options.packages = config.packages;

@@ -7,7 +7,7 @@ from pathlib import Path
 import praylib as pr
 
 GLSL_VERSION = "300es" if pr.is_web() else "330"  # WebGL2: GLSL ES 3.00
-RESOURCES = Path(__file__).parent / "resources"
+RESOURCES = Path(__file__).parent / "resources" / "shaders"
 SCREEN_WIDTH, SCREEN_HEIGHT = 800, 450
 
 if not pr.is_web():  # in the browser a resizable canvas grows to fill the page
