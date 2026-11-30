@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -91,6 +93,51 @@ def test_pointer_fields():
     assert pr.Model().materials is None and pr.Model().meshes is None
     assert pr.Mesh().vertices is None and pr.Material().maps is None
     assert callable(pr.load_model_animations) and callable(pr.load_image_anim)
+
+
+EXAMPLE_RESOURCES = Path(__file__).parent.parent / "examples" / "resources"
+
+
+def test_mesh_arrays_settable():
+    mesh = pr.Mesh()
+    assert mesh.vertices is None
+    mesh.vertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+    mesh.colors = np.full((3, 4), 255)
+    assert mesh.vertex_count == 3 and mesh.triangle_count == 1
+    assert mesh.vertices.dtype == np.float32 and mesh.vertices[1, 0] == 1
+    assert mesh.colors.dtype == np.uint8 and mesh.colors.shape == (3, 4)
+    mesh.indices = [(0, 1, 2), (2, 1, 0)]
+    assert mesh.triangle_count == 2 and mesh.indices.dtype == np.uint16
+    mesh.colors = None
+    assert mesh.colors is None
+
+
+def test_font_data_and_atlas():
+    data = (EXAMPLE_RESOURCES / "text" / "pixantiqua.ttf").read_bytes()
+    glyphs = pr.load_font_data(data, 16, None, pr.FONT_DEFAULT, 95)
+    assert len(glyphs) == 95 and glyphs[33].value == ord("A")
+    atlas, recs = pr.gen_image_font_atlas(glyphs, 16, 4, 0)
+    assert atlas.width > 0 and len(recs) == 95
+    font = pr.Font()
+    font.base_size = 16
+    font.glyphs = glyphs
+    font.recs = recs
+    assert font.glyph_count == 95 and font.glyphs[33].value == ord("A")
+
+
+def test_animation_poses():
+    anims = pr.load_model_animations(str(EXAMPLE_RESOURCES / "models" / "models" / "iqm" / "guyanim.iqm"))
+    poses = anims[0].keyframe_poses
+    assert len(poses) == anims[0].keyframe_count and len(poses[0]) == anims[0].bone_count
+    assert isinstance(poses[0][0], pr.Transform)
+    pr.unload_model_animations(anims)
+
+
+def test_matrix_rows_are_field_order():
+    # model.bone_matrices rows (16 floats, memory order) take list(matrix)
+    m = pr.Matrix(*range(16))
+    assert list(m) == [float(v) for v in range(16)]
+    assert pr.Model().bone_matrices is None and pr.Model().current_pose is None
 
 
 def test_gui_is_there():

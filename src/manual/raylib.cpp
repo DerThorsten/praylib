@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdarg>
+#include <cstdio>
 #include <initializer_list>
 #include <utility>
 #include <optional>
@@ -15,6 +17,7 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
+#include <nanobind/stl/tuple.h>
 #include <nanobind/stl/vector.h>
 
 extern "C" {
@@ -258,9 +261,46 @@ namespace
         }
     }
 
-    // all of them detached (at exit: no calls into a finalizing python)
+    // the python trace log callback: callback(level, text), text formatted in C
+    PyObject* trace_log_fn = nullptr;
+
+    void trace_log_trampoline(int level, const char* format, va_list args)
+    {
+        char text[4096];
+        vsnprintf(text, sizeof(text), format, args);
+        nb::gil_scoped_acquire gil;
+        if (trace_log_fn == nullptr)
+        {
+            return;
+        }
+        try
+        {
+            nb::handle fn(trace_log_fn);
+            fn(level, text);
+        }
+        catch (nb::python_error& e)
+        {
+            e.discard_as_unraisable(trace_log_fn);
+        }
+    }
+
+    void set_trace_log_callback(nb::handle callback)
+    {
+        SetTraceLogCallback(nullptr);
+        nb::handle(trace_log_fn).dec_ref();
+        trace_log_fn = nullptr;
+        if (!callback.is_none())
+        {
+            trace_log_fn = callback.inc_ref().ptr();
+            SetTraceLogCallback(trace_log_trampoline);
+        }
+    }
+
+    // all of them detached (at exit: no calls into a finalizing python), also the
+    // trace log callback
     void clear_audio_callbacks()
     {
+        set_trace_log_callback(nb::none());
         for (size_t i = 0; i < AUDIO_SLOTS; i++)
         {
             AudioSlot slot = audio_slots[i];
@@ -341,11 +381,38 @@ void bind_raylib_manual(nb::module_& m)
     }, "Update GPU texture rectangle with new data", nb::arg("texture"), nb::arg("rec"), nb::arg("pixels"));
 
     // fonts: codepoints None -> the default character set
-    m.def("load_font_ex", [](const char* file_name, int font_size, std::optional<std::vector<int>> codepoints) {
-        if (!codepoints) return LoadFontEx(file_name, font_size, nullptr, 0);
+    m.def("load_font_ex", [](const char* file_name, int font_size, std::optional<std::vector<int>> codepoints,
+                             int codepoint_count) {
+        if (!codepoints) return LoadFontEx(file_name, font_size, nullptr, codepoint_count);
         return LoadFontEx(file_name, font_size, codepoints->data(), int(codepoints->size()));
-    }, "Load font from file with defined codepoints (None: the default set) and size in pixels",
-       nb::arg("file_name"), nb::arg("font_size"), nb::arg("codepoints").none() = nb::none());
+    }, "Load font from file with defined codepoints (None: the first codepoint_count from 32, 0: the "
+       "default set) and size in pixels",
+       nb::arg("file_name"), nb::arg("font_size"), nb::arg("codepoints").none() = nb::none(),
+       nb::arg("codepoint_count") = 0);
+    // font data: glyphs (with their images) to build a Font by hand (font.glyphs = ...,
+    // font.recs = ..., font.texture = ...)
+    m.def("load_font_data", [](nb::bytes data, int font_size, std::optional<std::vector<int>> codepoints,
+                               int type, int codepoint_count) {
+        int count = 0;
+        auto bytes = reinterpret_cast<const unsigned char*>(data.c_str());
+        GlyphInfo* glyphs = codepoints
+            ? LoadFontData(bytes, int(data.size()), font_size, codepoints->data(), int(codepoints->size()), type, &count)
+            : LoadFontData(bytes, int(data.size()), font_size, nullptr, codepoint_count, type, &count);
+        std::vector<GlyphInfo> result(glyphs, glyphs + count);  // (the glyph images: now the list's)
+        MemFree(glyphs);
+        return result;
+    }, "Load font data for further use (list of GlyphInfo): codepoints None: the first codepoint_count "
+       "from 32 (0: 95); type: FONT_DEFAULT, FONT_BITMAP, FONT_SDF",
+       nb::arg("data"), nb::arg("font_size"), nb::arg("codepoints").none() = nb::none(),
+       nb::arg("type") = int(FONT_DEFAULT), nb::arg("codepoint_count") = 0);
+    m.def("gen_image_font_atlas", [](std::vector<GlyphInfo> glyphs, int font_size, int padding, int pack_method) {
+        Rectangle* recs = nullptr;
+        Image atlas = GenImageFontAtlas(glyphs.data(), &recs, int(glyphs.size()), font_size, padding, pack_method);
+        std::vector<Rectangle> result(recs, recs + (recs ? glyphs.size() : 0));
+        MemFree(recs);
+        return std::make_tuple(atlas, result);
+    }, "Generate image font atlas using chars info: (image, list of the glyphs' Rectangles)",
+       nb::arg("glyphs"), nb::arg("font_size"), nb::arg("padding"), nb::arg("pack_method"));
     m.def("load_font_from_memory", [](const char* file_type, nb::bytes data, int font_size, std::optional<std::vector<int>> codepoints) {
         auto bytes = reinterpret_cast<const unsigned char*>(data.c_str());
         if (!codepoints) return LoadFontFromMemory(file_type, bytes, int(data.size()), font_size, nullptr, 0);
@@ -421,7 +488,26 @@ void bind_raylib_manual(nb::module_& m)
           nb::arg("processor"));
     m.def("detach_audio_mixed_processor", &detach_audio_mixed_processor,
           "Detach audio stream processor from the entire audio pipeline", nb::arg("processor"));
-    m.def("_clear_audio_callbacks", &clear_audio_callbacks, "Detach all python audio callbacks (at exit)");
+    m.def("_clear_audio_callbacks", &clear_audio_callbacks,
+          "Detach all python audio callbacks and the trace log callback (at exit)");
+    m.def("set_trace_log_callback", &set_trace_log_callback,
+          "Set custom trace log: callback(level, text) gets every message raylib logs; None: raylib's own",
+          nb::arg("callback").none());
+
+    // image.data as numpy: GIF animations (load_image_anim) have their frames one
+    // after another in it
+    m.def("image_data", [](Image image, int frames) {
+        if (image.data == nullptr || image.format >= PIXELFORMAT_COMPRESSED_DXT1_RGB)
+        {
+            throw std::invalid_argument("image_data: no data, or a compressed format");
+        }
+        size_t shape[4] = {size_t(frames), size_t(image.height), size_t(image.width),
+                           size_t(GetPixelDataSize(1, 1, image.format))};
+        return nb::ndarray<nb::numpy, uint8_t>(static_cast<uint8_t*>(image.data), 4, shape, nb::handle());
+    }, nb::rv_policy::reference,
+       "The pixel data of an uncompressed image as a uint8 numpy view (frames, height, width, bytes per "
+       "pixel), valid until unload_image; frames: of load_image_anim",
+       nb::arg("image"), nb::arg("frames") = 1);
 
     // model animations: a list; raylib's array is freed, its contents belong to the
     // ModelAnimation objects until unload_model_animations(list)

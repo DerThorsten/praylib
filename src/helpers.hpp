@@ -112,6 +112,29 @@ namespace praylib
         nb::object owner;  // keeps a viewed array alive
         std::vector<T> storage;
     };
+
+    // a pointer field set from python (mesh.vertices = array): a copy in raylib's
+    // memory (MemAlloc: Unload* frees it), the old one freed; None: NULL. Returns
+    // the number of rows (`columns` values each)
+    template <class T>
+    int set_pointer_array(T*& field, nb::handle value, int columns, const char* dtype)
+    {
+        if (field)
+        {
+            MemFree(field);
+            field = nullptr;
+        }
+        if (value.is_none())
+        {
+            return 0;
+        }
+        nb::object np = nb::module_::import_("numpy");
+        nb::object converted = np.attr("ascontiguousarray")(value, nb::arg("dtype") = dtype).attr("reshape")(-1, columns);
+        auto array = nb::cast<nb::ndarray<const T, nb::ndim<2>, nb::c_contig, nb::device::cpu>>(converted);
+        field = static_cast<T*>(MemAlloc(static_cast<unsigned int>(array.size() * sizeof(T))));
+        std::copy(array.data(), array.data() + array.size(), field);
+        return static_cast<int>(array.shape(0));
+    }
 }  // namespace praylib
 
 namespace nanobind::detail

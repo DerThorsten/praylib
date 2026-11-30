@@ -62,7 +62,18 @@ pr.set_main_loop_callback(frame)
   (`model.materials[0].maps[pr.MATERIAL_MAP_ALBEDO].texture = tex`, `model.meshes`,
   `font.glyphs`); `None` while NULL.
 - Model animations: `anims = pr.load_model_animations(path)` (a list),
-  `pr.unload_model_animations(anims)`.
+  `pr.unload_model_animations(anims)`; `anim.keyframe_poses[frame][bone]`,
+  `model.skeleton.bind_pose[bone]`, `model.current_pose[bone]` (Transforms),
+  `model.bone_matrices` (numpy (bones, 16), rows in Matrix field order:
+  `model.bone_matrices[i] = list(matrix)`).
+- New meshes: `mesh = pr.Mesh(); mesh.vertices = array (n, 3); mesh.texcoords = ...;
+  mesh.indices = (t, 3)` (copies in raylib's memory; vertices / indices set the
+  counts), then `pr.upload_mesh(mesh, False)`.
+- Fonts by hand: `pr.load_font_data(...)` (GlyphInfo list), `pr.gen_image_font_atlas(...)`
+  -> (image, recs); `font = pr.Font(); font.glyphs = ...; font.recs = ...`.
+- `pr.image_data(image, frames=1)`: `image.data` as a uint8 numpy view (frames,
+  height, width, bytes per pixel), e.g. the frames of `load_image_anim`.
+  `pr.set_trace_log_callback(f)`: `f(level, text)` gets raylib's log messages.
 - Audio callbacks (`set_audio_stream_callback`, `attach_audio_stream_processor`,
   `attach_audio_mixed_processor`): a python function `f(buffer)`, `buffer` a numpy
   view (frames, channels) to fill / change in place, valid during the call only.

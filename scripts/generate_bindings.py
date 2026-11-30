@@ -43,6 +43,8 @@ POINTER_FIELDS = {
     ("Model", "meshes"): ("list", "s.meshCount", None),
     ("Model", "materials"): ("list", "s.materialCount", None),
     ("Model", "meshMaterial"): ("array", "s.meshCount", None),
+    ("Model", "currentPose"): ("list", "s.skeleton.boneCount", None),
+    ("Model", "boneMatrices"): ("array", "s.skeleton.boneCount", 16),  # (a Matrix: 16 floats, field order)
     ("Material", "maps"): ("list", "12", None),  # MAX_MATERIAL_MAPS
     ("Mesh", "vertices"): ("array", "s.vertexCount", 3),
     ("Mesh", "texcoords"): ("array", "s.vertexCount", 2),
@@ -58,8 +60,17 @@ POINTER_FIELDS = {
     ("Font", "glyphs"): ("list", "s.glyphCount", None),
     ("Font", "recs"): ("list", "s.glyphCount", None),
     ("ModelSkeleton", "bones"): ("list", "s.boneCount", None),
+    ("ModelSkeleton", "bindPose"): ("list", "s.boneCount", None),
+    ("ModelAnimation", "keyframePoses"): ("lists", "s.keyframeCount", "s.boneCount"),  # [keyframe][bone]
     ("AutomationEventList", "events"): ("list", "s.count", None),
 }
+# Mesh arrays can also be set (mesh.vertices = array: a copy in raylib's memory,
+# freed by unload_mesh); vertices sets vertex_count (and triangle_count without
+# indices), indices sets triangle_count
+NUMPY_DTYPES = {"float": "float32", "unsigned char": "uint8", "unsigned short": "uint16"}
+# struct lists that can be set (font.glyphs = load_font_data(...)): a copy in raylib's
+# memory (freed by unload_font), sets the count
+LIST_SETTERS = {("Font", "glyphs"): "s.glyphCount", ("Font", "recs"): "s.glyphCount"}
 # small value structs: also made from a sequence, tuples / lists convert implicitly
 SEQUENCE_STRUCTS = {"Vector2": "float", "Vector3": "float", "Vector4": "float",
                     "Color": "unsigned char", "Rectangle": "float"}
@@ -96,10 +107,13 @@ MANUAL = {
         "LoadWaveSamples", "UpdateSound", "UpdateAudioStream", "LoadCodepoints",
         "LoadDirectoryFiles", "LoadDirectoryFilesEx", "LoadDroppedFiles", "LoadImagePalette",
         "UpdateMeshBuffer", "LoadModelAnimations", "UnloadModelAnimations",
+        "LoadFontData", "GenImageFontAtlas",
         "SetAudioStreamCallback", "AttachAudioStreamProcessor", "DetachAudioStreamProcessor",
-        "AttachAudioMixedProcessor", "DetachAudioMixedProcessor",
+        "AttachAudioMixedProcessor", "DetachAudioMixedProcessor", "SetTraceLogCallback",
     },
-    "rlgl": {"rlMultMatrixf"},
+    "rlgl": {"rlMultMatrixf", "rlLoadTextureCubemap", "rlLoadTexture", "rlLoadVertexBuffer",
+             "rlLoadVertexBufferElement", "rlUpdateVertexBuffer", "rlSetUniform", "rlLoadShaderBuffer",
+             "rlUpdateShaderBuffer", "rlReadShaderBuffer"},
     "raymath": set(),
     "raygui": {"GuiTextBox", "GuiListViewEx", "GuiValueBoxFloat", "GuiTextInputBox"},
     "rcamera": set(),
@@ -110,7 +124,7 @@ SKIP = {
     "raylib": {
         # varargs / C memory / callbacks
         "TextFormat": "python f-strings", "MemAlloc": "C memory", "MemRealloc": "C memory",
-        "MemFree": "C memory", "SetTraceLogCallback": "callback", "SetLoadFileDataCallback": "callback",
+        "MemFree": "C memory", "SetLoadFileDataCallback": "callback",
         "SetSaveFileDataCallback": "callback", "SetLoadFileTextCallback": "callback",
         "SetSaveFileTextCallback": "callback", "GetWindowHandle": "native handle",
         # files and text: python has them
@@ -138,10 +152,9 @@ SKIP = {
         "UnloadImagePalette": "load_image_palette returns an array",
         "UnloadWaveSamples": "load_wave_samples returns an array",
         "LoadRandomSequence": "python random", "UnloadRandomSequence": "python random",
-        "GenImageFontAtlas": "TODO", "LoadFontData": "TODO", "UnloadFontData": "TODO",
+        "UnloadFontData": "load_font_data returns a list (unload_font frees the glyphs given to a font)",
         "LoadMusicStreamFromMemory": "TODO (keeps the buffer)",
-        "LoadImageAnimFromMemory": "TODO", "LoadShaderFromMemory": None,
-        "GetPixelColor": "raw pixel pointer: load_image_colors",
+        "LoadImageAnimFromMemory": "TODO",         "GetPixelColor": "raw pixel pointer: load_image_colors",
         "SetPixelColor": "raw pixel pointer: image_draw_pixel", "LoadMaterials": "TODO",
     },
     "raymath": {
@@ -259,12 +272,34 @@ class Generator:
         if kind == "array":
             shape = f"{{size_t({length}), size_t({columns})}}" if columns else f"{{size_t({length})}}"
             ndim = 2 if columns else 1
+            data = f"s.{f['name']}"
+            if etype == "Matrix":  # rows of 16 floats
+                etype, data = "float", f"reinterpret_cast<float*>({data})"
             body = (f"{get} size_t shape[{ndim}] = {shape}; "
-                    f"return nb::cast(nb::ndarray<nb::numpy, {etype}>(s.{f['name']}, {ndim}, shape, self));")
+                    f"return nb::cast(nb::ndarray<nb::numpy, {etype}>({data}, {ndim}, shape, self));")
+        elif kind == "lists":
+            item = "nb::cast(&s.{0}[i][j], nb::rv_policy::reference_internal, self)".format(f["name"])
+            body = (f"{get} nb::list l; for (int i = 0; i < int({length}); ++i) {{ nb::list row; "
+                    f"for (int j = 0; j < int({columns}); ++j) row.append({item}); l.append(row); }} return l;")
         else:
             body = (f"{get} nb::list l; for (int i = 0; i < int({length}); ++i) "
                     f"l.append(nb::cast(&s.{f['name']}[i], nb::rv_policy::reference_internal, self)); return l;")
-        self.emit(f'    {name}_.def_prop_ro("{fname}", [](nb::handle self) -> nb::object {{ {body} }}, {doc});')
+        getter = f"[](nb::handle self) -> nb::object {{ {body} }}"
+        if name == "Mesh":
+            counts = {"vertices": "s.vertexCount = rows; if (!s.indices) s.triangleCount = rows / 3;",
+                      "indices": "s.triangleCount = rows;"}.get(f["name"], "(void) rows;")
+            setter = (f"[]({name}& s, nb::handle value) {{ int rows = praylib::set_pointer_array(s.{f['name']}, value, "
+                      f"{columns}, \"{NUMPY_DTYPES[etype]}\"); {counts} }}")
+            self.emit(f'    {name}_.def_prop_rw("{fname}", {getter}, {setter}, '
+                      f'nb::for_setter(nb::arg("value").none()), {doc});')
+        elif (name, f["name"]) in LIST_SETTERS:
+            field = f"s.{f['name']}"
+            setter = (f"[]({name}& s, std::vector<{etype}> v) {{ MemFree({field}); "
+                      f"{field} = static_cast<{etype}*>(MemAlloc(static_cast<unsigned int>(v.size() * sizeof({etype})))); "
+                      f"std::copy(v.begin(), v.end(), {field}); {LIST_SETTERS[(name, f['name'])]} = int(v.size()); }}")
+            self.emit(f'    {name}_.def_prop_rw("{fname}", {getter}, {setter}, {doc});')
+        else:
+            self.emit(f'    {name}_.def_prop_ro("{fname}", {getter}, {doc});')
 
     def bind_enums(self):
         for e in self.data["enums"]:
