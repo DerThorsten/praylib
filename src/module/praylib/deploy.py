@@ -56,7 +56,22 @@ def _version_key(info):
     return version, info.get("build_number", 0)
 
 
-def praylib_package(path, cache):
+# in the pyjs runtime already
+PROVIDED = {"python", "python_abi", "pyjs", "emscripten-abi"}
+
+
+def _newest(packages, name):
+    """file name of the newest build of `name` (python packages: for PYTHON_VERSION)"""
+    python_build = f"py{PYTHON_VERSION.replace('.', '')}"
+    builds = {f: i for f, i in packages.items() if i["name"] == name}
+    if any(i["build"].startswith("py") or "py3" in i["build"] for i in builds.values()):
+        builds = {f: i for f, i in builds.items() if python_build in i["build"]}
+    if not builds:
+        return None
+    return max(builds, key=lambda f: _version_key(builds[f]))
+
+
+def praylib_package(path, packages, cache):
     """the praylib conda package: `path` (a .tar.bz2 / .conda, or a rattler-build
     output dir: its newest praylib), else the newest one on emscripten-forge"""
     if path is not None:
@@ -67,14 +82,35 @@ def praylib_package(path, cache):
         if not builds:
             raise SystemExit(f"no praylib package in {path}")
         return max(builds, key=lambda p: p.stat().st_mtime)
-    packages = json.loads(_download(f"{CHANNEL}/repodata.json"))["packages"]
-    python_build = f"py{PYTHON_VERSION.replace('.', '')}"
-    builds = {f: i for f, i in packages.items()
-              if i["name"] == "praylib" and python_build in i["build"]}
-    if not builds:
+    filename = _newest(packages, "praylib")
+    if filename is None:
         raise SystemExit(f"no praylib for python {PYTHON_VERSION} in {CHANNEL}: "
                          "pass a local build with --praylib")
-    return _cached(f"{CHANNEL}/{max(builds, key=lambda f: _version_key(builds[f]))}", cache)
+    return _cached(f"{CHANNEL}/{filename}", cache)
+
+
+def _depends(package):
+    """the run dependencies (names) of a local .tar.bz2 conda package"""
+    with tarfile.open(package, "r:bz2") as tar:
+        index = json.load(tar.extractfile("info/index.json"))
+    return [spec.split()[0] for spec in index.get("depends", [])]
+
+
+def dependencies(names, packages):
+    """the channel urls of `names` and their dependencies (the newest builds; no
+    solver: fine for the few, well pinned dependencies of praylib)"""
+    urls, todo, seen = [], list(names), set(PROVIDED)
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        filename = _newest(packages, name)
+        if filename is None:
+            raise SystemExit(f"no {name} in {CHANNEL}")
+        urls.append(f"{CHANNEL}/{filename}")
+        todo.extend(spec.split()[0] for spec in packages[filename].get("depends", []))
+    return sorted(urls)
 
 
 @contextlib.contextmanager
@@ -106,11 +142,15 @@ def copy_pyjs(out, cache):
 
 
 def copy_page(out, title):
-    """index.html + main.js (its url with its content hash: no stale browser cache)"""
-    main = (PAGE / "main.js").read_bytes()
+    """index.html, main.js, editor.js (the scripts' urls with their content hashes:
+    no stale browser cache)"""
+    editor = (PAGE / "editor.js").read_text()
+    main = (PAGE / "main.js").read_text()
+    main = main.replace('"./editor.js"', f'"./editor.js?v={content_hash(editor.encode())}"')
     index = (PAGE / "index.html").read_text()
-    index = index.replace("__TITLE__", title).replace('"./main.js"', f'"./main.js?v={content_hash(main)}"')
-    (out / "main.js").write_bytes(main)
+    index = index.replace("__TITLE__", title).replace('"./main.js"', f'"./main.js?v={content_hash(main.encode())}"')
+    (out / "editor.js").write_text(editor)
+    (out / "main.js").write_text(main)
     (out / "index.html").write_text(index)
 
 
@@ -133,12 +173,15 @@ def build(code, out, main=None, praylib=None, packages=(), title="praylib", cach
     copy_page(out, title)
     pyjs_url = copy_pyjs(out, cache)
 
-    # praylib: in a dir named by its hash (pyjs caches packages by url)
-    package = praylib_package(praylib, cache)
+    # praylib: in a dir named by its hash (pyjs caches packages by url); its
+    # dependencies (numpy, ...) and `packages` pinned to channel urls
+    channel = json.loads(_download(f"{CHANNEL}/repodata.json"))["packages"]
+    package = praylib_package(praylib, channel, cache)
     data = package.read_bytes()
     url = f"packages/{content_hash(data)}/{package.name}"
     (out / url).parent.mkdir(parents=True)
     (out / url).write_bytes(data)
+    urls = [url, *dependencies([*_depends(package), *packages], channel)]
 
     with _tar_gz(out / "app.tar.gz") as tar:
         tar.add(code, arcname=".", filter=_normalized)
@@ -148,8 +191,8 @@ def build(code, out, main=None, praylib=None, packages=(), title="praylib", cach
 
     config = {
         "pyjs": pyjs_url,
-        "urls": [url],
-        "packages": list(packages),
+        "urls": urls,
+        "packages": [],  # (all pinned: no solver in the browser)
         "archives": [{"url": archive, "path": "/app", "size": len(data)}],
         "main": main,
         "entries": entries,
@@ -167,7 +210,7 @@ def main():
                         help="a local praylib package (.tar.bz2 / .conda, or a rattler-build output dir); "
                         "default: the newest from emscripten-forge")
     parser.add_argument("--packages", nargs="*", default=[],
-                        help="more conda packages, e.g. numpy (solved in the browser at every start)")
+                        help="more emscripten-forge packages, e.g. scipy (pinned with their dependencies at build time)")
     parser.add_argument("--title", default="praylib", help="the page title")
     parser.add_argument("--cache", type=Path, help="download cache (default: ~/.cache/praylib-deploy)")
     args = parser.parse_args()

@@ -421,12 +421,12 @@ void bind_raygui_generated(nb::module_& m)
         .value("ICON_FILETYPE_CODE_JS", ICON_FILETYPE_CODE_JS, "")
         .value("ICON_FILETYPE_ICON", ICON_FILETYPE_ICON, "")
         .export_values();
-    m.attr("RAYGUI_VERSION_MAJOR") = nb::cast(RAYGUI_VERSION_MAJOR);
-    m.attr("RAYGUI_VERSION_MINOR") = nb::cast(RAYGUI_VERSION_MINOR);
-    m.attr("RAYGUI_VERSION_PATCH") = nb::cast(RAYGUI_VERSION_PATCH);
+    m.attr("RAYGUI_VERSION_MAJOR") = nb::cast(5);
+    m.attr("RAYGUI_VERSION_MINOR") = nb::cast(0);
+    m.attr("RAYGUI_VERSION_PATCH") = nb::cast(0);
     m.attr("RAYGUI_VERSION") = nb::cast(RAYGUI_VERSION);
-    m.attr("SCROLLBAR_LEFT_SIDE") = nb::cast(SCROLLBAR_LEFT_SIDE);
-    m.attr("SCROLLBAR_RIGHT_SIDE") = nb::cast(SCROLLBAR_RIGHT_SIDE);
+    m.attr("SCROLLBAR_LEFT_SIDE") = nb::cast(0);
+    m.attr("SCROLLBAR_RIGHT_SIDE") = nb::cast(1);
     m.def("enable", &GuiEnable, "Enable gui controls (global state)");
     m.def("disable", &GuiDisable, "Disable gui controls (global state)");
     m.def("lock", &GuiLock, "Lock gui controls (global state)");

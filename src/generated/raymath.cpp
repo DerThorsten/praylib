@@ -23,6 +23,10 @@ namespace nb = nanobind;
 
 void bind_raymath_generated(nb::module_& m)
 {
+    m.attr("PI") = nb::cast(3.141592653589793);
+    m.attr("EPSILON") = nb::cast(1e-06);
+    m.attr("DEG2RAD") = nb::cast(DEG2RAD);
+    m.attr("RAD2DEG") = nb::cast(RAD2DEG);
     m.def("clamp", &Clamp, "", nb::arg("value"), nb::arg("min"), nb::arg("max"));
     m.def("lerp", &Lerp, "", nb::arg("start"), nb::arg("end"), nb::arg("amount"));
     m.def("normalize", &Normalize, "", nb::arg("value"), nb::arg("start"), nb::arg("end"));

@@ -7,7 +7,8 @@ import pytest
 import praylib
 from praylib._api import API
 
-MODULES = {"raylib": praylib.raylib, "raymath": praylib.raymath, "rlgl": praylib.rlgl, "raygui": praylib.gui}
+MODULES = {"raylib": praylib.raylib, "raymath": praylib.raymath, "rlgl": praylib.rlgl, "raygui": praylib.gui,
+           "rcamera": praylib.raylib}
 
 
 @pytest.mark.parametrize("module", MODULES)

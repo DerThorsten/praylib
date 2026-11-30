@@ -664,11 +664,11 @@ void bind_raylib_generated(nb::module_& m)
         .value("NPATCH_THREE_PATCH_VERTICAL", NPATCH_THREE_PATCH_VERTICAL, "Npatch layout: 1x3 tiles")
         .value("NPATCH_THREE_PATCH_HORIZONTAL", NPATCH_THREE_PATCH_HORIZONTAL, "Npatch layout: 3x1 tiles")
         .export_values();
-    m.attr("RAYLIB_VERSION_MAJOR") = nb::cast(RAYLIB_VERSION_MAJOR);
-    m.attr("RAYLIB_VERSION_MINOR") = nb::cast(RAYLIB_VERSION_MINOR);
-    m.attr("RAYLIB_VERSION_PATCH") = nb::cast(RAYLIB_VERSION_PATCH);
+    m.attr("RAYLIB_VERSION_MAJOR") = nb::cast(6);
+    m.attr("RAYLIB_VERSION_MINOR") = nb::cast(2);
+    m.attr("RAYLIB_VERSION_PATCH") = nb::cast(0);
     m.attr("RAYLIB_VERSION") = nb::cast(RAYLIB_VERSION);
-    m.attr("PI") = nb::cast(PI);
+    m.attr("PI") = nb::cast(3.141592653589793);
     m.attr("DEG2RAD") = nb::cast(DEG2RAD);
     m.attr("RAD2DEG") = nb::cast(RAD2DEG);
     m.attr("MOUSE_LEFT_BUTTON") = m.attr("MOUSE_BUTTON_LEFT");
