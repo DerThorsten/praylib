@@ -86,6 +86,50 @@ function textareaEditor(parent, onRun) {
   };
 }
 
+const SIZE_KEY = "praylib-code-size"; // {width, height} the user dragged (px)
+
+/** the handle on the code pane's edge: drag to resize it (its width when beside the
+ * canvas, its height when below it: narrow screens); the size is remembered */
+function setupResizer(pane) {
+  const handle = $("code-resizer");
+  const stacked = () => getComputedStyle(pane.parentElement).flexDirection === "column";
+  let size = {};
+  try { size = JSON.parse(localStorage.getItem(SIZE_KEY)) || {}; } catch (e) { /* defaults */ }
+  const apply = () => {
+    if (size.width) pane.style.setProperty("--code-width", `${size.width}px`);
+    if (size.height) pane.style.setProperty("--code-height", `${size.height}px`);
+  };
+  apply();
+
+  let dragging = null; // the pointer id
+  handle.addEventListener("pointerdown", (e) => {
+    dragging = e.pointerId;
+    try { handle.setPointerCapture(e.pointerId); } catch (err) { /* not needed */ }
+    handle.classList.add("dragging");
+    e.preventDefault();
+  });
+  // (moves from window: pointer capture of touches differs between browsers)
+  window.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== dragging) return;
+    const rect = pane.getBoundingClientRect();
+    if (stacked()) {
+      size.height = Math.max(160, Math.min(rect.bottom - e.clientY, window.innerHeight * 0.9));
+    } else {
+      size.width = Math.max(240, Math.min(rect.right - e.clientX, window.innerWidth - 160));
+    }
+    apply();
+    e.preventDefault();
+  }, { passive: false });
+  const done = (e) => {
+    if (e.pointerId !== dragging) return;
+    dragging = null;
+    handle.classList.remove("dragging");
+    try { localStorage.setItem(SIZE_KEY, JSON.stringify(size)); } catch (err) { /* not kept */ }
+  };
+  window.addEventListener("pointerup", done);
+  window.addEventListener("pointercancel", done);
+}
+
 function loadEdits() {
   try { return JSON.parse(localStorage.getItem(EDITS_KEY)) || {}; } catch (e) { return {}; }
 }
@@ -172,6 +216,7 @@ export function setupEditor(pyjs, path) {
     $("code-toggle").classList.remove("active");
   }
 
+  setupResizer($("code"));
   $("code-toggle").addEventListener("click", () => ($("code").hidden ? open() : close()));
   $("code-close").addEventListener("click", close);
   $("code-run").addEventListener("click", run);
