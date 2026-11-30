@@ -1,9 +1,3 @@
-
-
-
-
-#include <iostream>
-
 #include <nanobind/nanobind.h>
 extern "C" {
 #include <raylib.h>
@@ -26,8 +20,6 @@ void export_rshapes(nb::module_& m)
     m.def("draw_line_ex", &DrawLineEx, "Draw a line (using triangles/quads)", nb::arg("start"), nb::arg("end"), nb::arg("thick"), nb::arg("color"));
    
     
-    //m.def("draw_line_strip", &DrawLineStrip, "Draw lines sequence (using gl lines)", nb::arg("points"), nb::arg("point_count"), nb::arg("color"));
-
     m.def("draw_line_strip", [](ArrayVector2 points, Color color) {
         DrawLineStrip(reinterpret_cast<const Vector2*>(points.data()), points.shape(0), color);
     }, "Draw lines sequence (using gl lines)", nb::arg("points"), nb::arg("color"));
@@ -41,7 +33,7 @@ void export_rshapes(nb::module_& m)
     m.def("draw_circle", &DrawCircle, "Draw a color-filled circle", nb::arg("center_x"), nb::arg("center_y"), nb::arg("radius"), nb::arg("color"));
     m.def("draw_circle_sector", &DrawCircleSector, "Draw a piece of a circle", nb::arg("center"), nb::arg("radius"), nb::arg("start_angle"), nb::arg("end_angle"), nb::arg("segments"), nb::arg("color"));  
     m.def("draw_circle_sector_lines", &DrawCircleSectorLines, "Draw circle sector outline", nb::arg("center"), nb::arg("radius"), nb::arg("start_angle"), nb::arg("end_angle"), nb::arg("segments"), nb::arg("color"));
-    m.def("draw_circle_gradient", &DrawCircleGradient, "Draw a gradient-filled circle", nb::arg("center_x"), nb::arg("center_y"), nb::arg("radius"), nb::arg("inner"), nb::arg("outer"));
+    m.def("draw_circle_gradient", &DrawCircleGradient, "Draw a gradient-filled circle", nb::arg("center"), nb::arg("radius"), nb::arg("inner"), nb::arg("outer"));
     m.def("draw_circle_v", &DrawCircleV, "Draw a color-filled circle (Vector version)", nb::arg("center"), nb::arg("radius"), nb::arg("color"));
     m.def("draw_circle_lines", &DrawCircleLines, "Draw circle outline", nb::arg("center_x"), nb::arg("center_y"), nb::arg("radius"), nb::arg("color"));
     m.def("draw_circle_lines_v", &DrawCircleLinesV, "Draw circle outline (Vector version)", nb::arg("center"), nb::arg("radius"), nb::arg("color"));
@@ -63,9 +55,6 @@ void export_rshapes(nb::module_& m)
     m.def("draw_rectangle_rounded_lines_ex", &DrawRectangleRoundedLinesEx, "Draw rectangle with rounded edges outline", nb::arg("rec"), nb::arg("roundness"), nb::arg("segments"), nb::arg("line_thick"), nb::arg("color"));    
     m.def("draw_triangle", &DrawTriangle, "Draw a color-filled triangle (vertex in counter-clockwise order!)", nb::arg("v1"), nb::arg("v2"), nb::arg("v3"), nb::arg("color"));
     m.def("draw_triangle_lines", &DrawTriangleLines, "Draw triangle outline (vertex in counter-clockwise order!)", nb::arg("v1"), nb::arg("v2"), nb::arg("v3"), nb::arg("color"));
-    
-    //m.def("draw_triangle_fan", &DrawTriangleFan, "Draw a triangle fan defined by points (first vertex is the center)", nb::arg("points"), nb::arg("point_count"), nb::arg("color"));
-    //m.def("draw_triangle_strip", &DrawTriangleStrip, "Draw a triangle strip defined by points", nb::arg("points"), nb::arg("point_count"), nb::arg("color"));
     
     m.def("draw_triangle_fan", [](ArrayVector2 points, Color color) {
         DrawTriangleFan(reinterpret_cast<const Vector2*>(points.data()), points.shape(0), color);
