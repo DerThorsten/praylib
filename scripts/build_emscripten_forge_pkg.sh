@@ -25,6 +25,7 @@ cp -r "$REPO_ROOT/src"            "$RECIPE_SRC_DIR/src"
 cp    "$REPO_ROOT/CMakeLists.txt" "$RECIPE_SRC_DIR/"
 cp    "$REPO_ROOT/LICENSE"        "$RECIPE_SRC_DIR/"
 cp    "$REPO_ROOT/pyproject.toml" "$RECIPE_SRC_DIR/"
+cp    "$REPO_ROOT/README.md"      "$RECIPE_SRC_DIR/"  # (pyproject.toml's readme)
 # no native in-place builds in the package
 find "$RECIPE_SRC_DIR" -name "*.so" -delete
 
