@@ -69,8 +69,14 @@ outputs:
       - generic-testing
 
 about:
-  license: MIT
-  license_file: LICENSE
+  # praylib (MIT) with raylib, raygui (zlib) and nanobind (BSD-3-Clause) compiled in
+  license: MIT AND Zlib AND BSD-3-Clause
+  license_file:
+  - LICENSE
+  - licenses/LICENSE_raylib.txt
+  - licenses/LICENSE_raygui.txt
+  - licenses/LICENSE_nanobind.txt
+  - licenses/THIRD_PARTY_NOTICES.md
   summary: pythonic bindings for raylib
   homepage: https://github.com/DerThorsten/praylib
 

@@ -84,8 +84,11 @@ endif()
 target_include_directories(_praylib PRIVATE ${CMAKE_SOURCE_DIR}/src/)
 
 if(DEFINED SKBUILD)
-    install(TARGETS _praylib LIBRARY DESTINATION ${SKBUILD_PROJECT_NAME})
+    # component python: the wheel gets only these (pyproject.toml install.components),
+    # not the install rules of the fetched raylib (headers, libraylib.a)
+    install(TARGETS _praylib LIBRARY DESTINATION ${SKBUILD_PROJECT_NAME} COMPONENT python)
     install(DIRECTORY ${CMAKE_SOURCE_DIR}/src/module/praylib/ DESTINATION ${SKBUILD_PROJECT_NAME}
+            COMPONENT python
             PATTERN "_praylib*.so" EXCLUDE
             PATTERN "__pycache__" EXCLUDE)
 elseif(NOT EMSCRIPTEN)
