@@ -4,15 +4,16 @@ requires = ["scikit-build-core", "nanobind"]
 
 [project]
 classifiers = [
-  "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
 ]
 description = "python bindings for raylib"
+readme = "README.md"
 name = "praylib"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 version = "0.8.0"
 
 license = "MIT"
@@ -29,8 +30,11 @@ dependencies = [
 
 [tool.scikit-build]
 cmake.source-dir = "."
-sdist.exclude = [".pixi"]
+# (the examples' resources alone are ~34 MB; not needed to build)
+sdist.exclude = [".pixi", "build", "examples", "docs", "emscripten_forge", ".github"]
 wheel.packages = ["praylib"]
+# only praylib (CMakeLists.txt), not the install rules of the fetched raylib
+install.components = ["python"]
 # # Build stable ABI wheels for CPython 3.12+
 wheel.py-api = "cp312"
 
@@ -54,24 +58,21 @@ ignore = ["F405", "E501"]
 extend-exclude = ["tests", "emscripten_forge"]
 line-length = 100
 
+# wheels (.github/workflows/publish.yml): 3.10, 3.11 and a stable ABI wheel for
+# 3.12+ (wheel.py-api); raylib is downloaded and built into the extension
 [tool.cibuildwheel]
-
-build = [
-  "cp39-*",
-  "cp310-*",
-  "cp311-*",
-  "cp312-*",
-  "cp313-*"
-]
-
-# Necessary to see build output from the actual compilation
+build = ["cp310-*", "cp311-*", "cp312-*"]
+skip = ["*-musllinux_*"]
+archs = ["auto64"]
 build-verbosity = 1
+environment = { CMAKE_ARGS = "-DFETCH_RAYLIB=ON" }
+test-requires = ["pytest"]
+test-command = "pytest {project}/tests"
 
-# run pytest to ensure that the package was correctly built
-test-command = "pytest {project}"
-test-requires = "pytest"
+# raylib's bundled GLFW (X11) and OpenGL
+[tool.cibuildwheel.linux]
+before-all = "dnf install -y libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel libXext-devel mesa-libGL-devel"
 
-archs = ["auto64"]          # Only target 64 bit architectures
-
-[tool.cibuildwheel.macos.environment]
-MACOSX_DEPLOYMENT_TARGET = "11.0"
+[tool.cibuildwheel.macos]
+archs = ["x86_64", "arm64"]
+environment = { MACOSX_DEPLOYMENT_TARGET = "11.0", CMAKE_ARGS = "-DFETCH_RAYLIB=ON" }
