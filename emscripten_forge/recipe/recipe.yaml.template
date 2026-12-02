@@ -21,6 +21,8 @@ outputs:
       exclude:
       - '**/__pycache__/**'
       - '**/*.pyc'
+      # (the command of deploy.py, which the browser package does not ship)
+      - 'bin/praylib-deploy'
     python:
       skip_pyc_compilation:
       - '**/*.py'
