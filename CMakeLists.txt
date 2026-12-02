@@ -87,10 +87,16 @@ if(DEFINED SKBUILD)
     # component python: the wheel gets only these (pyproject.toml install.components),
     # not the install rules of the fetched raylib (headers, libraylib.a)
     install(TARGETS _praylib LIBRARY DESTINATION ${SKBUILD_PROJECT_NAME} COMPONENT python)
+    # the browser package: without the tools that build a page (deploy.py, web/)
+    set(NOT_IN_BROWSER "")
+    if(EMSCRIPTEN)
+        set(NOT_IN_BROWSER PATTERN "deploy.py" EXCLUDE PATTERN "web" EXCLUDE)
+    endif()
     install(DIRECTORY ${CMAKE_SOURCE_DIR}/src/module/praylib/ DESTINATION ${SKBUILD_PROJECT_NAME}
             COMPONENT python
             PATTERN "_praylib*.so" EXCLUDE
-            PATTERN "__pycache__" EXCLUDE)
+            PATTERN "__pycache__" EXCLUDE
+            ${NOT_IN_BROWSER})
 elseif(NOT EMSCRIPTEN)
     # in-place build: the extension next to the python sources (the wasm build
     # stays in its build dir: deploy.py --praylib <build dir>)

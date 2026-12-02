@@ -18,3 +18,25 @@ else:
     def window_should_close():  # noqa: F811
         """Check if application should close: never in the browser"""
         return False
+
+    # fullscreen: the page's (praylib.deploy: the stage with the scaled canvas goes
+    # fullscreen, globalThis.praylibFullscreen); on another page raylib's own
+    from ._praylib import raylib as _raylib
+
+    def _page_fullscreen():
+        import pyjs
+
+        scope = pyjs.js.globalThis
+        return scope.praylibFullscreen if pyjs.js.Reflect.has(scope, "praylibFullscreen") else None
+
+    def toggle_fullscreen():  # noqa: F811
+        """Toggle window state: fullscreen/windowed (the browser wants a click or key press shortly before)"""
+        page = _page_fullscreen()
+        page.toggle() if page else _raylib.toggle_fullscreen()
+
+    toggle_borderless_windowed = toggle_fullscreen  # noqa: F811
+
+    def is_window_fullscreen():  # noqa: F811
+        """Check if window is currently fullscreen"""
+        page = _page_fullscreen()
+        return bool(page.active()) if page else _raylib.is_window_fullscreen()
