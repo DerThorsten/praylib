@@ -14,7 +14,7 @@ description = "python bindings for raylib"
 readme = "README.md"
 name = "praylib"
 requires-python = ">=3.10"
-version = "0.9.0"
+version = "0.9.1"
 
 # praylib (MIT) with raylib, raygui, GLFW (zlib) and nanobind (BSD-3-Clause) compiled
 # in; raylib's bundled single-file libraries: licenses/THIRD_PARTY_NOTICES.md
@@ -53,6 +53,16 @@ testpaths = [
     "tests"
 ]
 
+
+# pixi run bump [patch|minor|major]: the version, wherever it is written
+# (no commit, no tag: a release is a version-x.y.z branch, then the tag on main)
+[tool.bumpversion]
+current_version = "0.9.1"
+
+[[tool.bumpversion.files]]
+filename = "docs/web.md"
+search = "--branch {current_version}"
+replace = "--branch {new_version}"
 
 [tool.ruff.lint]
 select = ["E", "F"]

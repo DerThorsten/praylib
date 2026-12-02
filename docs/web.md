@@ -50,7 +50,7 @@ praylib itself (built for WebAssembly) comes from
 downloaded and copied into the page. `deploy.py` uses only the standard library.
 
 ```bash
-git clone --depth 1 --branch 0.9.0 https://github.com/DerThorsten/praylib
+git clone --depth 1 --branch 0.9.1 https://github.com/DerThorsten/praylib
 python praylib/src/module/praylib/deploy.py my_game --out site
 python -m http.server -d site 8000      # open http://localhost:8000
 ```
@@ -211,7 +211,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # deploy.py (praylib itself comes from emscripten-forge)
-      - run: git clone --depth 1 --branch 0.9.0 https://github.com/DerThorsten/praylib
+      - run: git clone --depth 1 --branch 0.9.1 https://github.com/DerThorsten/praylib
       - run: python3 praylib/src/module/praylib/deploy.py my_game --out site --title "My game"
       - uses: actions/upload-pages-artifact@v3
         with:

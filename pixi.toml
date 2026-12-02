@@ -28,6 +28,7 @@ furo = "*"
 # emscripten-forge package
 rattler-build = "*"
 curl = "*"
+bump-my-version = ">=1.8.7,<2"
 
 # raylib's bundled GLFW (X11) and OpenGL
 [feature.native.target.linux-64.dependencies]
@@ -100,6 +101,11 @@ cmd = "python scripts/generate_bindings.py"
 description = "Rewrite api/*.json with raylib's parser from the fetched raylib / raygui (after a version bump)"
 cmd = "bash scripts/update_api.sh"
 depends-on = ["configure"]
+
+[tasks.bump]
+description = "Bump the version (pyproject.toml, docs): bump [patch|minor|major], default patch"
+cmd = "bump-my-version bump {{ part }}"
+args = [{ arg = "part", default = "patch" }]
 
 [tasks.test]
 description = "Run the tests (in-place build)"
