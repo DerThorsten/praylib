@@ -1,11 +1,12 @@
-// The code pane: edit the running example (/app/<entry>.py) with Monaco and run it
-// again without reloading the page.
+// The code pane (the editor option): edit the running program's files (/app) with
+// Monaco and run it again without reloading the page.
 //
-// * Run (button, Ctrl/Cmd+Enter or Ctrl/Cmd+S): writes the file, stops the running
-//   example (closes its window) and starts it again (_praylib_run, main.js)
-// * python errors (of the start or of a frame: praylib.set_main_loop_callback calls
-//   globalThis.praylibError) show below the editor
-// * edits that were run are kept for the next visit (localStorage); Revert drops them
+// * a file tree on the left, when there is more than the entry file
+// * Run (button, Ctrl/Cmd+Enter or Ctrl/Cmd+S): writes the edited files, stops the
+//   running program (closes its window) and starts it again (_praylib_run, main.js)
+// * python errors (main.js' showError) show below the editor
+// * every edit is saved in the browser as it is typed (localStorage) and is there
+//   again on the next visit; Revert: the original of the file shown
 
 const MONACO = "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2";
 const EDITS_KEY = "praylib-code-edits"; // {path: {original, text}}
@@ -90,9 +91,13 @@ function monacoEditor(monaco, parent, onRun) {
   });
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, onRun);
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, onRun);
+  const languages = { py: "python", json: "json", md: "markdown" };
   return {
     get: () => editor.getValue(),
-    set: (text) => editor.setValue(text),
+    set: (text, path) => {
+      monaco.editor.setModelLanguage(editor.getModel(), languages[path.split(".").pop()] ?? "plaintext");
+      editor.setValue(text);
+    },
     focus: () => editor.focus(),
     onChange: (fn) => editor.onDidChangeModelContent(fn),
   };
@@ -109,7 +114,7 @@ function textareaEditor(parent, onRun) {
   });
   return {
     get: () => ta.value,
-    set: (text) => { ta.value = text; },
+    set: (text) => { ta.value = text; ta.dispatchEvent(new Event("input")); },
     focus: () => ta.focus(),
     onChange: (fn) => ta.addEventListener("input", fn),
   };
@@ -167,35 +172,107 @@ function saveEdits(edits) {
   try { localStorage.setItem(EDITS_KEY, JSON.stringify(edits)); } catch (e) { /* not kept */ }
 }
 
-/** the code pane; call after python started. load(path) before each example starts */
-export function setupEditor(pyjs) {
+const ROOT = "/app";
+const TEXT = /\.(py|txt|md|json|toml|cfg|ini|csv|fs|vs|glsl|frag|vert)$/i;
+
+/** the text files below `dir`, without the paths in `skip` */
+function textFiles(fs, dir, skip) {
+  const files = [];
+  for (const name of fs.readdir(dir).sort()) {
+    if (name.startsWith(".") || name === "__pycache__") continue;
+    const path = `${dir}/${name}`;
+    if (fs.isDir(fs.stat(path).mode)) files.push(...textFiles(fs, path, skip));
+    else if (TEXT.test(name) && !skip.has(path)) files.push(path);
+  }
+  return files;
+}
+
+/** the file tree: a folder (details) per directory; show(path) on a click */
+function buildTree(nav, paths, show) {
+  nav.replaceChildren();
+  const folders = new Map([["", nav]]);
+  const folder = (dir) => {
+    if (!folders.has(dir)) {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = dir.split("/").pop();
+      details.open = true;
+      details.append(summary);
+      folder(dir.split("/").slice(0, -1).join("/")).append(details);
+      folders.set(dir, details);
+    }
+    return folders.get(dir);
+  };
+  for (const path of paths) {
+    const parts = path.slice(ROOT.length + 1).split("/");
+    const a = document.createElement("a");
+    a.textContent = parts.pop();
+    a.dataset.path = path;
+    a.addEventListener("click", () => show(path));
+    folder(parts.join("/")).append(a);
+  }
+  nav.hidden = paths.length < 2;
+}
+
+/** the code pane; call after python started. load(path) before each entry starts.
+ * entries: the page's entries (of them only the running one is in the file tree) */
+export function setupEditor(pyjs, entries) {
   const fs = pyjs.FS;
-  let path, entry, original, saved; // the file shown, its original, the text in the file system
+  const read = (p) => fs.readFile(p, { encoding: "utf8" });
+  let entry, path; // the entry running, the file shown
   let editor = null;
   const originals = {}; // path: the original text (before kept edits were written)
+  let texts = {}; // path: its text now (of the files seen); the shown one: in the editor
 
-  /** show the file `path` (an edit run on an earlier visit, on this very original:
-   * into the file system first) */
-  function load(newPath) {
-    path = newPath;
-    entry = path.split("/").pop();
-    originals[path] ??= fs.readFile(path, { encoding: "utf8" });
-    original = originals[path];
-    saved = fs.readFile(path, { encoding: "utf8" });
-    const edit = loadEdits()[path];
-    if (edit && edit.original === original && saved === original) {
-      fs.writeFile(path, edit.text);
-      saved = edit.text;
+  const textOf = (p) => (p === path && editor ? editor.get() : texts[p]);
+  const edited = (p) => p in texts && textOf(p) !== originals[p];
+
+  /** the entry `newEntry` starts: its files in the tree, edits run on an earlier
+   * visit (on these very originals) into the file system */
+  function load(newEntry) {
+    entry = newEntry;
+    path = null;
+    texts = {};
+    const others = new Set(entries.map((e) => `${ROOT}/${e}`).filter((p) => p !== entry));
+    const files = textFiles(fs, ROOT, others);
+    for (const [p, edit] of Object.entries(loadEdits())) {
+      if (!files.includes(p)) continue;
+      originals[p] ??= read(p);
+      if (edit.original === originals[p] && read(p) === originals[p]) fs.writeFile(p, edit.text);
+      texts[p] = read(p);
     }
-    if (editor) editor.set(saved);
+    buildTree($("code-files"), files, show);
     showError(null);
-    updateLabel();
+    show(entry);
   }
 
-  function keepEdit(text) {
+  /** the file `newPath` in the editor (the text of the last one is kept) */
+  function show(newPath) {
+    if (editor && path) texts[path] = editor.get();
+    path = newPath;
+    originals[path] ??= read(path);
+    texts[path] ??= read(path);
+    if (editor) editor.set(texts[path], path);
+    update();
+  }
+
+  /** the label and the tree: the file shown, "●" for edited files */
+  function update() {
+    if (!path) return;
+    $("code-file").textContent = path.slice(ROOT.length + 1) + (edited(path) ? " ●" : "");
+    for (const a of $("code-files").querySelectorAll("a")) {
+      a.classList.toggle("current", a.dataset.path === path);
+      a.classList.toggle("edited", edited(a.dataset.path));
+    }
+  }
+
+  /** the edits into the browser's storage: there again on the next visit */
+  function keep() {
     const edits = loadEdits();
-    if (text === original) delete edits[path];
-    else edits[path] = { original, text };
+    for (const p of Object.keys(texts)) {
+      if (edited(p)) edits[p] = { original: originals[p], text: textOf(p) };
+      else delete edits[p];
+    }
     saveEdits(edits);
   }
 
@@ -205,32 +282,26 @@ export function setupEditor(pyjs) {
     if (text && $("code").hidden) open();
   }
 
-  function updateLabel() {
-    if (!path) return;
-    const text = editor ? editor.get() : saved;
-    $("code-file").textContent = entry + (text !== original ? " ●" : "");
-  }
-
+  /** all edited files into the file system (kept for the next visit), the entry again */
   async function run() {
     if (!editor) return;
-    const text = editor.get();
-    fs.writeFile(path, text);
-    saved = text;
-    keepEdit(text);
+    texts[path] = editor.get();
+    for (const [p, text] of Object.entries(texts)) fs.writeFile(p, text);
+    keep();
     showError(null);
     try {
-      await pyjs.runPythonAsync(`_praylib_run(${JSON.stringify(entry)})`);
+      await pyjs.runPythonAsync(`_praylib_run(${JSON.stringify(entry.slice(ROOT.length + 1))})`);
       await pyjs.saveBytecode();
     } catch (e) {
       showError(String(e?.message ?? e));
     }
-    updateLabel();
-    $("canvas").focus({ preventScroll: true }); // keys go to the example again
+    update();
+    $("canvas").focus({ preventScroll: true }); // keys go to the program again
   }
 
   function revert() {
-    if (editor) editor.set(original);
-    updateLabel();
+    if (editor) editor.set(originals[path], path);
+    update();
   }
 
   async function open() {
@@ -241,13 +312,13 @@ export function setupEditor(pyjs) {
       const monaco = await loadMonaco();
       if (!editor) {
         editor = monaco ? monacoEditor(monaco, $("code-editor"), run) : textareaEditor($("code-editor"), run);
-        editor.set(saved);
-        editor.onChange(updateLabel);
+        editor.set(texts[path], path);
+        editor.onChange(() => { update(); keep(); });
         $("code-run").disabled = false;
         $("code-revert").disabled = false;
       }
     }
-    updateLabel();
+    update();
     editor.focus();
   }
 
@@ -261,7 +332,6 @@ export function setupEditor(pyjs) {
   $("code-close").addEventListener("click", close);
   $("code-run").addEventListener("click", run);
   $("code-revert").addEventListener("click", revert);
-  globalThis.praylibError = (text) => showError(text); // errors in a frame (praylib.main_loop)
 
   return {
     load,

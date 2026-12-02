@@ -36,8 +36,8 @@ my_game/
 ```
 
 - The whole folder is shipped, so imports and data files work as on disk.
-- Every top-level `.py` file is an entry: the page shows a gallery when there is
-  more than one, and `?main=<file>.py` in the URL picks one.
+- Every top-level `.py` file is an entry: `?main=<file>.py` in the URL picks one
+  (and the `gallery` option lists them in the page).
 - `resources/<prefix>/` is a separate download, made right before an entry whose
   name is `<prefix>.py` or starts with `<prefix>_` starts. A page with many
   programs stays light: each downloads only what it needs.
@@ -50,7 +50,7 @@ praylib itself (built for WebAssembly) comes from
 downloaded and copied into the page. `deploy.py` uses only the standard library.
 
 ```bash
-git clone --depth 1 --branch 0.8.0 https://github.com/DerThorsten/praylib
+git clone --depth 1 --branch 0.9.0 https://github.com/DerThorsten/praylib
 python praylib/src/module/praylib/deploy.py my_game --out site
 python -m http.server -d site 8000      # open http://localhost:8000
 ```
@@ -58,27 +58,127 @@ python -m http.server -d site 8000      # open http://localhost:8000
 With praylib installed natively, `python -m praylib.deploy my_game --out site`
 does the same.
 
-| option | |
+| flag | |
 | --- | --- |
 | `--out DIR` | the page directory (recreated) |
-| `--main FILE.py` | the entry started by default (default: `main.py`, else the first) |
-| `--packages NAME ...` | more emscripten-forge packages, e.g. `scipy` (pinned with their dependencies when the page is built) |
-| `--title TEXT` | the page title |
 | `--cache DIR` | where downloads are cached (default `~/.cache/praylib-deploy`) |
-| `--praylib PATH` | a praylib of your own instead of emscripten-forge's: `build/wasm32` of a praylib checkout (`pixi run wasm`), a conda package or a rattler-build output directory |
+| `--praylib PATH` | a praylib of your own instead of emscripten-forge's: `build/wasm32` of a praylib checkout (`pixi run wasm`), a conda package (`.conda` needs Python ≥ 3.14, `.tar.bz2` any) or a rattler-build output directory |
+| `--arch wasm32\|wasm64` | the WebAssembly architecture |
 
-The page pins what it loads: the newest praylib on emscripten-forge (for the
-Python of pyjs) and its dependencies (numpy, ...) when the page is built. Pure
-Python packages of your own go into the folder.
+The page pins what it loads when it is built: the newest praylib on
+emscripten-forge (for the Python of pyjs) and the packages you ask for, with
+their dependencies. Packages are looked up on emscripten-forge first; pure Python
+ones (`noarch`) also on conda-forge, and those are copied into the page.
 
-## The page
+## The page and its options
 
-- **Gallery**: with several entries, a tree of them; ◀ ↻ ▶ in the header (or
-  Alt+P / Alt+R / Alt+N) switch and restart without reloading the page.
-- **Code**: an editor (Monaco) with the running entry. **Run** (Ctrl/Cmd+Enter)
-  restarts it with your changes. Edits are kept in the browser until **Revert**.
-- **Errors**: a Python error stops the frame loop and is shown below the code.
-- Phones: the canvas fits the screen, the gallery opens with **Examples**.
+By default the page is your game and nothing else: the canvas scaled to the
+window, a loading bar while everything downloads, a fullscreen button in the
+corner. Everything else is an option: a flag, or a key of a `deploy.json` in the
+code folder (a flag wins over the file).
+
+| option | default | |
+| --- | --- | --- |
+| `title` | `praylib` | the page title (also on the loading screen) |
+| `main` | `main.py`, else the first | the entry started by default |
+| `packages` | none | more packages, e.g. `scipy`, `pyb2d3` |
+| `canvas` | `fit` | how the canvas is sized, see below |
+| `fullscreen` | on | the fullscreen button (`--no-fullscreen`) |
+| `loading` | on | the loading bar (`--no-loading`: for one of your own) |
+| `splash` | none | an image above the loading bar |
+| `css` | none | a CSS file, loaded after the page's own |
+| `js` | none | a JavaScript module, loaded before the game starts |
+| `editor` | off | a **Code** button: an editor for the files of the code folder |
+| `gallery` | off | a tree of the entries and ◀ ↻ ▶ (Alt+P / Alt+R / Alt+N) to switch between them without reloading |
+
+```bash
+python -m praylib.deploy my_game --out site --title "My game" --canvas resize --packages pyb2d3
+```
+
+or `my_game/deploy.json` (file paths are relative to the folder):
+
+```json
+{
+  "title": "My game",
+  "packages": ["pyb2d3"],
+  "canvas": "resize",
+  "splash": "resources/splash.png",
+  "css": "page.css"
+}
+```
+
+The <a href="../">praylib examples</a> are built with
+`--gallery --editor --canvas fixed`.
+
+### The canvas
+
+- `fit`: the canvas keeps the resolution of `init_window` and is scaled to the
+  largest size that fits the page, with its aspect ratio. The mouse and touches
+  stay right. Nothing to do in the game.
+- `resize`: the window gets the size of the page (and follows it): draw with
+  `pr.get_screen_width()` / `pr.get_screen_height()`, as with a resizable window
+  natively.
+- `fixed`: the canvas has the size of `init_window`, only shrunk when the page is
+  narrower.
+
+### Fullscreen
+
+The button puts the game, sized by the canvas option, on the whole screen. In
+Python, `pr.toggle_fullscreen()` and `pr.is_window_fullscreen()` do the same in
+the browser and natively, e.g. for a button of your own:
+
+```python
+if pr.is_key_pressed(pr.KEY_F):
+    pr.toggle_fullscreen()
+```
+
+Browsers allow it only right after a click or a key press (and not at all on
+iPhones: the button is hidden there).
+
+### The loading screen and your own style
+
+The loading screen shows the title, the splash image, a bar (the share of the
+bytes downloaded) and the current step. A CSS file of your own changes its
+look, and the rest of the page's:
+
+```css
+:root { --bg: #101820; --green: #ffb000; --stage-padding: 24px; }
+#loading .title { font-size: 40px; }
+#fullscreen { top: auto; bottom: 8px; }
+```
+
+`--bg` is the background, `--green` the accent color, `--stage-padding` the
+space around the canvas. The elements: `#stage` (around the canvas), `#canvas`,
+`#loading` with `#splash`, `.title`, `.bar`, `#loading-bar` and `#loading-step`,
+`#fullscreen`, `#status` (errors).
+
+For more than a style, the page tells what happens with events on `window`. A
+module given as `js` is loaded before the game:
+
+```js
+window.addEventListener("praylib:progress", (e) => {
+  // e.detail: {fraction (0..1), text, item, phase, done, total}
+  document.title = `${Math.round(100 * e.detail.fraction)} %`;
+});
+window.addEventListener("praylib:ready", () => { /* the game runs */ });
+window.addEventListener("praylib:error", (e) => console.log(e.detail.text));
+```
+
+With `--no-loading` nothing is shown while loading: build the screen of your
+own from these events.
+
+### The editor
+
+With `editor`, **Code** opens an editor (Monaco) with a tree of the folder's
+text files: the entry, the modules it imports, shaders. **Run** (Ctrl/Cmd+Enter)
+restarts the game with all changes. Edits are saved in the browser as you type
+and are there again on the next visit; **Revert** brings back the original of
+the file shown.
+
+### Errors
+
+A Python error stops the frame loop and is shown over the canvas (with the
+editor: below the code).
 
 ## Shaders
 
@@ -111,7 +211,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # deploy.py (praylib itself comes from emscripten-forge)
-      - run: git clone --depth 1 --branch 0.8.0 https://github.com/DerThorsten/praylib
+      - run: git clone --depth 1 --branch 0.9.0 https://github.com/DerThorsten/praylib
       - run: python3 praylib/src/module/praylib/deploy.py my_game --out site --title "My game"
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -139,7 +239,8 @@ No build step: the job only downloads (praylib, numpy and pyjs are cached by
 
 - The page loads pyjs (a CPython for WebAssembly) from the page itself, then
   praylib, numpy and your packages as conda packages, then your code as an
-  archive mounted at `/app`.
+  archive mounted at `/app`. `config.json` in the page says what, and holds the
+  options.
 - Downloads are cached by the browser; archives have content hashes in their
   names, so a new version of the page is fetched, an unchanged one is not.
 - praylib is a side module of the pyjs runtime: raylib's web backend (GLFW,

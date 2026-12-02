@@ -11,7 +11,7 @@ except ImportError:
 
 
 def _report(text):
-    """an error in a frame: printed, and shown by the page (praylib.deploy's editor)"""
+    """an error in a frame: printed, and shown by the page (praylib.deploy)"""
     print(text, file=sys.stderr)
     if pyjs.js.Reflect.has(pyjs.js.globalThis, "praylibError"):
         pyjs.js.globalThis.praylibError(text)

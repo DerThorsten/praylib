@@ -170,7 +170,7 @@ depends-on = ["wasm64-configure"]
 # deploy.py runs without praylib built (standard library only)
 [tasks.pages]
 description = "The examples page (build/pages), praylib from build/wasm32 (pixi run wasm); pages <dir> for another praylib (e.g. emscripten_forge/output)"
-cmd = "python src/module/praylib/deploy.py examples --out build/pages --main praylib_hello_world.py --praylib {{ praylib }} --cache build/cache --title 'praylib examples'"
+cmd = "python src/module/praylib/deploy.py examples --out build/pages --main praylib_hello_world.py --praylib {{ praylib }} --cache build/cache --title 'praylib examples' --gallery --editor --canvas fixed"
 args = [{ arg = "praylib", default = "build/wasm32" }]
 
 [tasks.serve]
