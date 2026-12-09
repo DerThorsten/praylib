@@ -25,7 +25,8 @@ license-files = [
 ]
 
 dependencies = [
-  "numpy"
+  "numpy",
+  "py-rattler>=0.29",  # praylib-deploy: the solve of the page's packages
 ]
 
 [project.scripts]

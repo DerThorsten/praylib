@@ -17,8 +17,9 @@ and how the canvas is sized are options (OPTIONS): flags, or the keys of a
 deploy.json in the code directory (flags win).
 
 The packages of the page (praylib, the option `packages`, their dependencies) are
-solved with py-rattler, the only dependency (pip install py-rattler): this file
-also runs without praylib built, as `python src/module/praylib/deploy.py ...`.
+solved with py-rattler, a dependency of praylib. With it installed (pip install
+py-rattler) this file also runs without praylib built, as
+`python src/module/praylib/deploy.py ...`.
 """
 
 import argparse
@@ -33,11 +34,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-try:
-    import rattler
-    import rattler.exceptions
-except ImportError:
-    raise SystemExit("praylib.deploy needs py-rattler: pip install py-rattler") from None
+import rattler
+import rattler.exceptions
 
 # pyjs and the python its packages must be built for: update together
 PYJS_VERSION = "6.2.0"
