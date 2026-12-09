@@ -56,8 +56,8 @@ python praylib/src/module/praylib/deploy.py my_game --out site
 python -m http.server -d site 8000      # open http://localhost:8000
 ```
 
-With praylib installed natively, `python -m praylib.deploy my_game --out site`
-does the same.
+With praylib installed natively (`pip install praylib py-rattler`),
+`python -m praylib.deploy my_game --out site` does the same.
 
 | flag | |
 | --- | --- |
