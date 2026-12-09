@@ -10,6 +10,10 @@ rlgl), natively and in the browser.
   examples in Python, running in your browser, editable
 - **Docs**: <https://derthorsten.github.io/praylib/docs/>: getting started, the
   API, and how to put your own game on the web
+- **Demo game**: [Bridge Builder](https://derthorsten.github.io/praylib-pyb2d3-demo/)
+  ([source](https://github.com/DerThorsten/praylib-pyb2d3-demo)): a small game
+  with praylib and [pyb2d3](https://github.com/DerThorsten/pyb2d3) (box2d), one
+  Python file, deployed to GitHub Pages with `praylib.deploy`
 
 ```python
 import praylib as pr
