@@ -44,12 +44,13 @@ my_game/
 
 ## 3. Build the page
 
-You need Python 3 and `deploy.py` from praylib's repository, nothing else:
-praylib itself (built for WebAssembly) comes from
-[emscripten-forge](https://emscripten-forge.org), pyjs from npm, both are
-downloaded and copied into the page. `deploy.py` uses only the standard library.
+You need Python 3, [py-rattler](https://pypi.org/project/py-rattler/) and
+`deploy.py` from praylib's repository, nothing else: praylib itself (built for
+WebAssembly) comes from [emscripten-forge](https://emscripten-forge.org), pyjs
+from npm, both are downloaded and copied into the page.
 
 ```bash
+pip install py-rattler
 git clone --depth 1 --branch 0.9.1 https://github.com/DerThorsten/praylib
 python praylib/src/module/praylib/deploy.py my_game --out site
 python -m http.server -d site 8000      # open http://localhost:8000
@@ -62,13 +63,15 @@ does the same.
 | --- | --- |
 | `--out DIR` | the page directory (recreated) |
 | `--cache DIR` | where downloads are cached (default `~/.cache/praylib-deploy`) |
-| `--praylib PATH` | a praylib of your own instead of emscripten-forge's: `build/wasm32` of a praylib checkout (`pixi run wasm`), a conda package (`.conda` needs Python ≥ 3.14, `.tar.bz2` any) or a rattler-build output directory |
+| `--praylib PATH` | a praylib of your own instead of emscripten-forge's: `build/wasm32` of a praylib checkout (`pixi run wasm`) or a rattler-build output directory (`pixi run emscripten`: `emscripten_forge/output`) |
 | `--arch wasm32\|wasm64` | the WebAssembly architecture |
 
 The page pins what it loads when it is built: the newest praylib on
-emscripten-forge (for the Python of pyjs) and the packages you ask for, with
-their dependencies. Packages are looked up on emscripten-forge first; pure Python
-ones (`noarch`) also on conda-forge, and those are copied into the page.
+emscripten-forge and the packages you ask for, with their dependencies, solved
+(as conda does) together with the Python and the pyjs of the page. A request that
+cannot be met stops the build with the solver's message. Packages are taken from
+emscripten-forge first; pure Python ones (`noarch`) also from conda-forge, and
+those are copied into the page.
 
 ## The page and its options
 
@@ -81,7 +84,7 @@ code folder (a flag wins over the file).
 | --- | --- | --- |
 | `title` | `praylib` | the page title (also on the loading screen) |
 | `main` | `main.py`, else the first | the entry started by default |
-| `packages` | none | more packages, e.g. `scipy`, `pyb2d3` |
+| `packages` | none | more packages, e.g. `scipy`, `pyb2d3`; with a version if needed (`"numpy <3"`) |
 | `canvas` | `fit` | how the canvas is sized, see below |
 | `fullscreen` | on | the fullscreen button (`--no-fullscreen`) |
 | `loading` | on | the loading bar (`--no-loading`: for one of your own) |
@@ -212,6 +215,7 @@ jobs:
       - uses: actions/checkout@v4
       # deploy.py (praylib itself comes from emscripten-forge)
       - run: git clone --depth 1 --branch 0.9.1 https://github.com/DerThorsten/praylib
+      - run: pip install py-rattler
       - run: python3 praylib/src/module/praylib/deploy.py my_game --out site --title "My game"
       - uses: actions/upload-pages-artifact@v3
         with:

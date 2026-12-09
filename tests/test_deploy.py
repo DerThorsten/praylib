@@ -1,4 +1,4 @@
-"""praylib.deploy without the network: the options, the choice of packages"""
+"""praylib.deploy without the network: the options, the solve of the packages"""
 
 import importlib.util
 import json
@@ -31,37 +31,32 @@ def test_options_errors(tmp_path):
         deploy.load_options(tmp_path, {})
 
 
-def entry(name, version, build, depends=(), number=0):
-    return {"name": name, "version": version, "build": build, "build_number": number, "depends": list(depends)}
+def channel(path, subdir, *entries):
+    """a channel dir (its index only) with these packages (name, version, depends) in `subdir`"""
+    packages = {
+        f"{name}-{version}-0.tar.bz2": {"name": name, "version": version, "build": "0", "build_number": 0,
+                                        "subdir": subdir, "depends": depends}
+        for name, version, depends in entries}
+    for name in ("emscripten-wasm32", "noarch"):
+        (path / name).mkdir(parents=True)
+        index = {"info": {"subdir": name}, "packages": packages if name == subdir else {}}
+        (path / name / "repodata.json").write_text(json.dumps(index))
+    return path.as_uri()
 
 
-def test_newest():
-    builds = [entry("numpy", "2.3.0", "py313h1_0"), entry("numpy", "2.2.0", "py314h1_0"),
-              entry("numpy", "2.2.0", "py314h1_1", number=1)]
-    assert deploy.newest(builds)["build"] == "py314h1_1"  # for this python only
-    noarch = [entry("attrs", "25.1.0", "pyh71513ae_0"), entry("attrs", "25.3.0", "pyhd8ed1ab_0")]
-    assert deploy.newest(noarch, noarch=True)["version"] == "25.3.0"
-    assert deploy.newest([]) is None
+def test_solve(tmp_path):
+    forge = channel(tmp_path / "forge", "emscripten-wasm32",
+                    ("praylib", "0.8.1", ["numpy >=2,<3", "python", "attrs >=25"]),
+                    ("numpy", "2.2.0", ["python_abi 3.14.*"]), ("numpy", "3.0.0", []),
+                    ("python", "3.14.0", []), ("python_abi", "3.14", []))
+    conda_forge = channel(tmp_path / "conda-forge", "noarch",
+                          ("attrs", "25.3.0", ["python >=3.9", "__unix"]), ("numpy", "2.9.9", []))
 
-
-def test_dependencies():
-    channel = deploy.Channel("wasm32")
-    arch, forge_noarch, conda_forge = channel.sources
-
-    def index(source, *entries):
-        suffix = ".tar.bz2" if source is arch else ".conda"
-        channel.indexes[source] = {
-            f"{e['name']}-{e['version']}-{e['build']}{suffix}": {**e, "url": f"{source}/{e['name']}{suffix}"}
-            for e in entries}
-
-    index(arch, entry("praylib", "0.8.1", "py314h1_0", ["numpy", "python", "attrs >=25"]),
-          entry("numpy", "2.2.0", "py314h1_0", ["python_abi 3.14.*"]))
-    index(forge_noarch)
-    index(conda_forge, entry("attrs", "25.3.0", "pyhd8ed1ab_0", ["python >=3.9", "__unix"]),
-          entry("numpy", "9.9.9", "pyhd8ed1ab_0"))
-
-    found = deploy.dependencies(["praylib"], channel)
-    # (numpy: emscripten-forge first; python: in the pyjs runtime)
-    assert {i["url"] for i in found} == {f"{arch}/praylib.tar.bz2", f"{arch}/numpy.tar.bz2", f"{conda_forge}/attrs.conda"}
-    with pytest.raises(SystemExit):
-        deploy.dependencies(["scipy"], channel)
+    found = deploy.solve(["praylib"], [forge, conda_forge], "wasm32")
+    # (numpy: the constraint, emscripten-forge first; python: in the pyjs runtime)
+    assert [r.url.rsplit("/", 1)[-1] for r in found] == [
+        "attrs-25.3.0-0.tar.bz2", "numpy-2.2.0-0.tar.bz2", "praylib-0.8.1-0.tar.bz2"]
+    assert str(deploy.solve(["numpy"], [forge, conda_forge], "wasm32")[0].version) == "3.0.0"
+    for missing in ("scipy", "numpy <2"):
+        with pytest.raises(SystemExit):
+            deploy.solve([missing], [forge, conda_forge], "wasm32")
