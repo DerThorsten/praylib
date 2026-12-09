@@ -51,7 +51,7 @@ from npm, both are downloaded and copied into the page.
 
 ```bash
 pip install py-rattler
-git clone --depth 1 --branch 0.9.1 https://github.com/DerThorsten/praylib
+git clone --depth 1 --branch 0.10.0 https://github.com/DerThorsten/praylib
 python praylib/src/module/praylib/deploy.py my_game --out site
 python -m http.server -d site 8000      # open http://localhost:8000
 ```
@@ -214,7 +214,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # deploy.py (praylib itself comes from emscripten-forge)
-      - run: git clone --depth 1 --branch 0.9.1 https://github.com/DerThorsten/praylib
+      - run: git clone --depth 1 --branch 0.10.0 https://github.com/DerThorsten/praylib
       - run: pip install py-rattler
       - run: python3 praylib/src/module/praylib/deploy.py my_game --out site --title "My game"
       - uses: actions/upload-pages-artifact@v3
