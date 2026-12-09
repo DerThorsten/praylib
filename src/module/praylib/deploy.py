@@ -16,22 +16,26 @@ The page is the canvas, a loading bar and a fullscreen button. What else it has
 and how the canvas is sized are options (OPTIONS): flags, or the keys of a
 deploy.json in the code directory (flags win).
 
-Only the standard library is used: this file also runs without praylib built,
-as `python src/module/praylib/deploy.py ...`.
+The packages of the page (praylib, the option `packages`, their dependencies) are
+solved with py-rattler, a dependency of praylib. With it installed (pip install
+py-rattler) this file also runs without praylib built, as
+`python src/module/praylib/deploy.py ...`.
 """
 
 import argparse
+import asyncio
 import contextlib
 import gzip
 import hashlib
-import io
 import json
-import re
 import shutil
 import tarfile
+import urllib.parse
 import urllib.request
-import zipfile
 from pathlib import Path
+
+import rattler
+import rattler.exceptions
 
 # pyjs and the python its packages must be built for: update together
 PYJS_VERSION = "6.2.0"
@@ -48,7 +52,7 @@ PAGE = Path(__file__).resolve().parent / "web"
 OPTIONS = {
     "title": "praylib",  # the page title
     "main": None,  # the entry started by default (main.py, else the first .py)
-    "packages": [],  # more packages, e.g. scipy (pinned with their dependencies)
+    "packages": [],  # more packages (conda specs), e.g. scipy, "numpy <3"
     "gallery": False,  # a tree of the entries, previous / restart / next buttons
     "editor": False,  # a code editor (the files of the code directory), run the edits
     "canvas": "fit",  # fit: scaled to the page, its aspect kept; fixed: its own size
@@ -103,89 +107,23 @@ def content_hash(data):
     return hashlib.sha256(data).hexdigest()[:16]
 
 
-def _version_key(info):
-    version = tuple(int(x) if x.isdigit() else 0 for x in re.split(r"[.\-_]", info["version"]))
-    return version, info.get("build_number", 0)
-
-
 # in the pyjs runtime already
 PROVIDED = {"python", "python_abi", "pyjs", "emscripten-abi"}
 
 
-def newest(builds, noarch=False):
-    """the newest of the builds (index entries) of a package, None without one;
-    compiled python packages: only those for PYTHON_VERSION"""
-    python_build = f"py{PYTHON_VERSION.replace('.', '')}"
-    if not noarch and any(i["build"].startswith("py") or "py3" in i["build"] for i in builds):
-        builds = [i for i in builds if python_build in i["build"]]
-    return max(builds, key=_version_key, default=None)
-
-
-class Channel:
-    """Where packages come from: emscripten-forge (built for `arch`, then its noarch
-    ones), then conda-forge's noarch ones (pure python). .conda and .tar.bz2 alike.
-    An index is downloaded when a package is first looked up in it."""
-
-    def __init__(self, arch):
-        self.sources = [
-            f"{FORGE}/emscripten-{arch}/repodata.json",
-            f"{FORGE}/noarch/repodata.json",
-            f"{CONDA_FORGE}/noarch/current_repodata.json",
-        ]
-        self.indexes = {}  # source: {file name: its entry, with its url}
-
-    def index(self, source):
-        if source not in self.indexes:
-            data, base = json.loads(_download(source)), source.rsplit("/", 1)[0]
-            self.indexes[source] = {
-                name: {**info, "url": f"{base}/{name}"}
-                for part in ("packages", "packages.conda")
-                for name, info in data.get(part, {}).items()
-            }
-        return self.indexes[source]
-
-    def find(self, name):
-        """the newest build of `name` in the first source that has one, else None"""
-        for source in self.sources:
-            builds = [i for i in self.index(source).values() if i["name"] == name]
-            found = newest(builds, noarch="/noarch/" in source)
-            if found is not None:
-                return found
-        return None
-
-
-def _depends(package):
-    """the run dependencies (names) of a local conda package"""
+def solve(specs, channels, arch):
+    """the packages (rattler records) for the conda specs (e.g. "numpy <3") and
+    their dependencies, built for `arch` or noarch; `channels` in order of priority
+    (strict: a package is taken from the first channel that has it)"""
+    # (__unix: pure python packages ask for it)
+    unix = rattler.GenericVirtualPackage(
+        rattler.PackageName("__unix"), rattler.Version("0"), rattler.BuildString("0"))
     try:
-        if package.name.endswith(".conda"):  # a zip of .tar.zst files
-            with zipfile.ZipFile(package) as archive:
-                info = next(n for n in archive.namelist() if n.startswith("info-"))
-                tar = tarfile.open(fileobj=io.BytesIO(archive.read(info)), mode="r:zst")
-        else:
-            tar = tarfile.open(package, "r:bz2")
-    except tarfile.CompressionError:
-        raise SystemExit(f"{package}: reading a .conda file needs python >= 3.14 (zstd); "
-                         "use that, or a .tar.bz2 package") from None
-    with tar:
-        index = json.load(tar.extractfile("info/index.json"))
-    return [spec.split()[0] for spec in index.get("depends", [])]
-
-
-def dependencies(names, channel):
-    """the index entries of `names` and their dependencies (the newest builds; no
-    solver: fine for the few, well pinned dependencies of praylib)"""
-    found, todo, seen = [], list(names), set(PROVIDED)
-    while todo:
-        name = todo.pop()
-        if name in seen or name.startswith("__"):  # (__unix, ...: virtual packages)
-            continue
-        seen.add(name)
-        info = channel.find(name)
-        if info is None:
-            raise SystemExit(f"no package {name} for the browser (emscripten-forge, conda-forge noarch)")
-        found.append(info)
-        todo.extend(spec.split()[0] for spec in info.get("depends", []))
-    return sorted(found, key=lambda info: info["url"])
+        records = asyncio.run(rattler.solve(
+            channels, specs, platforms=[f"emscripten-{arch}", "noarch"], virtual_packages=[unix]))
+    except rattler.exceptions.SolverError as error:
+        raise SystemExit(f"no packages for the browser: {error}") from None
+    return sorted((r for r in records if r.name.normalized not in PROVIDED), key=lambda r: r.url)
 
 
 @contextlib.contextmanager
@@ -292,8 +230,9 @@ def build(code, out, praylib=None, cache=None, arch="wasm32", **given):
     splash = copy_page(out, options)
     pyjs_url, size = copy_pyjs(out, cache)
 
-    channel = Channel(arch)
-    archives, urls, needed = [], [], list(options["packages"])
+    # the python and the pyjs of the runtime are part of the solve
+    specs = [f"python {PYTHON_VERSION}.*", f"pyjs =={PYJS_VERSION}", *options["packages"]]
+    channels, archives, urls = [FORGE, CONDA_FORGE], [], []
     extensions = sorted(Path(praylib).glob("_praylib*.so")) if praylib and Path(praylib).is_dir() else []
     if extensions:
         # a cmake build dir (pixi run wasm): the python sources next to this file +
@@ -305,33 +244,31 @@ def build(code, out, praylib=None, cache=None, arch="wasm32", **given):
             tar.add(Path(__file__).parent, arcname=".", filter=sources)
             tar.add(extensions[0], arcname=f"./_praylib.cpython-314-{ARCH}-emscripten.so", filter=_normalized)
         archives.append(_hashed(out, "praylib", f"/lib/python{PYTHON_VERSION}/site-packages/praylib"))
-        needed.append("numpy")
+        specs.append("numpy")
         name = f"{extensions[0]} (local build)"
-    elif praylib is not None:
-        # a package file, or the newest one of a rattler-build output dir
-        package = Path(praylib)
-        if not package.is_file():
-            builds = [*package.rglob("praylib-*.tar.bz2"), *package.rglob("praylib-*.conda")]
-            if not builds:
-                raise SystemExit(f"no praylib package in {package}")
-            package = max(builds, key=lambda p: p.stat().st_mtime)
-        urls.append(_package(out, package))
-        size += package.stat().st_size
-        needed += _depends(package)
-        name = package.name
     else:
-        needed.append("praylib")  # the newest one of emscripten-forge
+        specs.append("praylib")  # the newest one of emscripten-forge
         name = None
+        if praylib is not None:
+            # a rattler-build output dir: a channel, before the others (its praylib wins)
+            if not (Path(praylib) / "noarch" / "repodata.json").is_file():
+                raise SystemExit(f"{praylib}: not a rattler-build output dir, nor a cmake build dir")
+            channels.insert(0, Path(praylib).resolve().as_uri())
 
-    # the packages, pinned (no solver in the browser). emscripten-forge's are loaded
-    # from there, praylib and conda-forge's are copied into the page
-    for info in dependencies(needed, channel):
-        name = name or (info["name"] == "praylib" and info["url"].rsplit("/", 1)[-1])
-        if info["url"].startswith(FORGE) and info["name"] != "praylib":
-            urls.append(info["url"])
+    # the packages, pinned (solved here, not in the browser). emscripten-forge's are
+    # loaded from there, praylib, local and conda-forge's are copied into the page
+    for record in solve(specs, channels, arch):
+        if record.name.normalized == "praylib":
+            if praylib is not None and not record.url.startswith("file:"):
+                raise SystemExit(f"no praylib package for {arch} in {praylib}")
+            name = name or record.url.rsplit("/", 1)[-1]
+        if record.url.startswith("file:"):
+            urls.append(_package(out, urllib.request.url2pathname(urllib.parse.urlparse(record.url).path)))
+        elif record.url.startswith(FORGE) and record.name.normalized != "praylib":
+            urls.append(record.url)
         else:
-            urls.append(_package(out, _cached(info["url"], cache)))
-        size += info.get("size", 0)
+            urls.append(_package(out, _cached(record.url, cache)))
+        size += record.size or 0
 
     # resources/<prefix>/ folders: an archive each, downloaded (before the start) only
     # by the entries whose name starts with <prefix> (at a "_"): models_loading.py gets
@@ -379,7 +316,7 @@ def main():
     parser.add_argument("code", type=Path, help="the code directory (shipped as a whole)")
     parser.add_argument("--out", type=Path, required=True, help="the page directory (recreated)")
     parser.add_argument("--praylib", type=Path,
-                        help="a local praylib: a package (.tar.bz2 / .conda), a rattler-build output dir, "
+                        help="a local praylib: a rattler-build output dir, "
                         "or the cmake build dir of pixi run wasm (build/wasm32); "
                         "default: the newest from emscripten-forge")
     parser.add_argument("--cache", type=Path, help="download cache (default: ~/.cache/praylib-deploy)")
@@ -390,8 +327,8 @@ def main():
     page.add_argument("--title", help="the page title")
     page.add_argument("--main", help="the entry started by default (default: main.py, else the first .py)")
     page.add_argument("--packages", nargs="*",
-                      help="more packages, e.g. scipy: from emscripten-forge, pure python ones also from "
-                      "conda-forge (pinned with their dependencies at build time)")
+                      help="more packages (conda specs), e.g. scipy 'numpy <3': from emscripten-forge, pure "
+                      "python ones also from conda-forge (solved with their dependencies at build time)")
     flag = argparse.BooleanOptionalAction
     page.add_argument("--gallery", action=flag, help="a tree of the entries, previous / restart / next buttons")
     page.add_argument("--editor", action=flag, help="a code editor for the files of the code directory")

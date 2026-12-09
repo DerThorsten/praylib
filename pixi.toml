@@ -19,6 +19,8 @@ pip = "*"
 python = "3.14.*"  # the python of emscripten-forge/6x
 # run
 numpy = "*"
+# deploy.py: the solve of the page's packages
+py-rattler = ">=0.29"
 # tests
 pytest = "*"
 # docs
@@ -173,7 +175,7 @@ description = "Build praylib for wasm64 (build/wasm64/_praylib*.so), incremental
 cmd = 'EMCC_CFLAGS="$EMCC_CFLAGS -m64" cmake --build build/wasm64'
 depends-on = ["wasm64-configure"]
 
-# deploy.py runs without praylib built (standard library only)
+# deploy.py runs without praylib built (it only needs py-rattler)
 [tasks.pages]
 description = "The examples page (build/pages), praylib from build/wasm32 (pixi run wasm); pages <dir> for another praylib (e.g. emscripten_forge/output)"
 cmd = "python src/module/praylib/deploy.py examples --out build/pages --main praylib_hello_world.py --praylib {{ praylib }} --cache build/cache --title 'praylib examples' --gallery --editor --canvas fixed"
