@@ -1,5 +1,10 @@
 # Deploying your game to the web
 
+> **Deprecated:** `praylib.deploy` is no longer developed. Use
+> [pyjs-pack](https://github.com/DerThorsten/pyjs-pack) instead, with
+> `dependencies = ["praylib"]` and `pre-main = "praylib"` in
+> `[tool.pyjs-pack]` of your `pyproject.toml`.
+
 `praylib.deploy` turns a folder with your praylib code into a static web page: no
 server-side code, so any static host works (GitHub Pages, Netlify, an S3 bucket,
 `python -m http.server`). Your Python runs in the browser on
